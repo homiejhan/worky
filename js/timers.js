@@ -2,14 +2,15 @@
  * with the hourglass, see tasktimes.js), the woke-up checkbox and the
  * time-remaining summary. */
 import {
-  $, escAttr, fmt, getRemaining, GRIP_SVG, parseTime, pauseIcon, playIcon, resetIcon,
+  $, CHECK_SVG, escAttr, fmt, getRemaining, GRIP_SVG, parseTime, pauseIcon, playIcon, resetIcon,
 } from './util.js';
 import { saveToLocal } from './persistence.js';
 import { formatMode } from './formats.js';
 import { renderHome } from './home.js';
 import { bindTimerDrags } from './drag.js';
 import {
-  estLabel, HOURGLASS_SVG, listTimeLeft, listTimeTotal, listTimersHintOn, timedLists, timedListsRemaining,
+  estLabel, estOf, HOURGLASS_SVG, listTimeLeft, listTimeTotal, listTimersHintOn, paintListTimesLeft, timedLists,
+  timedListsRemaining,
 } from './tasktimes.js';
 
 export let TIMER_DEFAULTS = [
@@ -111,36 +112,46 @@ export function renderTimers() {
   tickSchedule();
 }
 
-/* ── list timers: the time a Daily list's unchecked tasks take (tasktimes.js).
- * They don't run: checking a task off in Daily takes its time off. Pressed, one
- * opens its list in Daily. ── */
+/* ── list timers: the time a Daily list's unchecked tasks take (tasktimes.js),
+ * with its tasks under it to check off right there. They don't run: a task
+ * checked off (here, in Daily or on Home) takes its time off. Its name opens
+ * the list in Daily. ── */
 function listTimerParts(l) {
   const left = listTimeLeft(l), total = listTimeTotal(l);
-  const open = l.tasks.filter(t => !t.done), next = open[0];
-  const sub = !l.tasks.length ? 'No tasks in this list yet'
-    : !total ? 'Give its tasks a time in Daily'
-    : !next ? 'All done'
-    : `Next: ${next.text || 'Untitled task'}${next.est > 0 ? ` · ${estLabel(next.est)}` : ''}`;
   return {
     left: fmt(left),
     pct: (total ? (left / total) * 100 : 0).toFixed(1) + '%',
-    count: `${open.length} of ${l.tasks.length} left`,
-    sub,
+    count: `${l.tasks.filter(t => !t.done).length} of ${l.tasks.length} left`,
+    sub: !l.tasks.length ? 'No tasks in this list yet' : !total ? 'Give its tasks a time in Daily' : '',
   };
+}
+/* Its tasks: the same checks as in Daily (task-checks-N, task-text-N: lists.js →
+ * paintTaskState keeps them in step wherever a task is checked), each with its time. */
+const listTimerRowsKey = l => l.tasks.map(t => `${t.id}:${t.text}:${estOf(t)}`).join('|');
+function listTimerRows(l) {
+  return l.tasks.map(t => `
+      <div class="lt-task" data-task-id="${t.id}">
+        <div class="task-check task-checks-${t.id} ${t.done ? 'done' : ''}" style="${t.done ? `background:${l.color};border-color:${l.color}` : ''}"
+          role="checkbox" aria-checked="${t.done ? 'true' : 'false'}" tabindex="0" aria-label="${escAttr(t.text || 'Untitled task')}"
+          onclick="toggleTask(${l.id},${t.id})" onkeydown="if(event.key===' '||event.key==='Enter'){event.preventDefault();toggleTask(${l.id},${t.id});}">${CHECK_SVG}</div>
+        <span class="lt-task-text task-text-${t.id} ${t.done ? 'done' : ''}">${escAttr(t.text || 'Untitled task')}</span>
+        <span class="lt-task-est">${estLabel(estOf(t))}</span>
+      </div>`).join('');
 }
 function listTimerCardHTML(l) {
   const p = listTimerParts(l);
   return `
     <div class="timer-header">
       <span class="list-timer-ico" title="A Daily list in Timers">${HOURGLASS_SVG}</span>
-      <span class="timer-title-input list-timer-title lttitle-${l.id}">${escAttr(l.title || 'Untitled list')}</span>
+      <button class="timer-title-input list-timer-title lttitle-${l.id}" type="button" onclick="openTimedList(${l.id})" title="Open this list in Daily">${escAttr(l.title || 'Untitled list')}</button>
     </div>
     <div class="timer-body">
       <div class="timer-display ltdisp-${l.id}">${p.left}</div>
       <span class="list-timer-count ltcount-${l.id}">${p.count}</span>
     </div>
     <div class="timer-progress"><div class="timer-progress-fill ltfill-${l.id}" style="width:${p.pct}"></div></div>
-    <div class="timer-sub ltsub-${l.id}">${escAttr(p.sub)}</div>`;
+    <div class="lt-tasks lttasks-${l.id}" data-rows="${escAttr(listTimerRowsKey(l))}">${listTimerRows(l)}</div>
+    <div class="timer-sub ltsub-${l.id}"${p.sub ? '' : ' hidden'}>${escAttr(p.sub)}</div>`;
 }
 let listTimersDrawn = null;   // which lists the list timers show (and the hint or not), as drawn
 const listTimersKey = lists => lists.map(l => l.id).join(',') + (listTimersHintOn() ? '+hint' : '');
@@ -156,11 +167,6 @@ export function renderListTimers() {
       card.className = `timer-card list-timer-card ltcard-${l.id}`;
       card.dataset.listTimer = l.id;
       card.style.setProperty('--tc', l.color);
-      card.setAttribute('role', 'button');
-      card.tabIndex = 0;
-      card.title = 'Open this list in Daily';
-      card.setAttribute('onclick', `openTimedList(${l.id})`);
-      card.setAttribute('onkeydown', `if(event.key==='Enter'||event.key===' '){event.preventDefault();openTimedList(${l.id});}`);
       card.innerHTML = listTimerCardHTML(l);
       stack.appendChild(card);
     });
@@ -175,7 +181,9 @@ export function renderListTimers() {
   });
 }
 /* After a task was checked, its time changed, or a list changed: the list
- * timers show it (redrawn only when lists came or went), and Time remaining. */
+ * timers show it (redrawn only when lists came or went; a card's tasks only
+ * when they, their names or their times changed), Time remaining, and the time
+ * left beside each Daily list's name. */
 export function updateListTimers() {
   const lists = timedLists();
   if (listTimersKey(lists) !== listTimersDrawn) {
@@ -188,12 +196,29 @@ export function updateListTimers() {
       set(`.ltdisp-${l.id}`, p.left);
       set(`.ltcount-${l.id}`, p.count);
       set(`.ltsub-${l.id}`, p.sub);
+      document.querySelectorAll(`.ltsub-${l.id}`).forEach(el => { el.hidden = !p.sub; });
       set(`.lttitle-${l.id}`, l.title || 'Untitled list');
       document.querySelectorAll(`.ltfill-${l.id}`).forEach(el => { if (el.style.width !== p.pct) el.style.width = p.pct; });
       document.querySelectorAll(`.ltcard-${l.id}`).forEach(el => el.style.setProperty('--tc', l.color));
       document.querySelectorAll(`.ltdot-${l.id}`).forEach(el => { el.style.background = l.color; });
+      const rowsKey = listTimerRowsKey(l);
+      document.querySelectorAll(`.lttasks-${l.id}`).forEach(box => {
+        if (box.dataset.rows !== rowsKey) { box.innerHTML = listTimerRows(l); box.dataset.rows = rowsKey; return; }
+        l.tasks.forEach(t => {                 // (checks are painted where they were made: make sure, and say so to a screen reader)
+          const check = box.querySelector(`.task-checks-${t.id}`);
+          if (!check) return;
+          if (check.classList.contains('done') !== !!t.done) {
+            check.classList.toggle('done', !!t.done);
+            check.style.background = t.done ? l.color : '';
+            check.style.borderColor = t.done ? l.color : '';
+            box.querySelector(`.task-text-${t.id}`)?.classList.toggle('done', !!t.done);
+          }
+          check.setAttribute('aria-checked', t.done ? 'true' : 'false');
+        });
+      });
     });
   }
+  paintListTimesLeft();
   if (wokenUp) updateTimerSummary();
 }
 

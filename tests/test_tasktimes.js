@@ -89,6 +89,10 @@ const card = (d, listId, pfx = 'd') => d.querySelector(`#timerStack-${pfx} .ltca
   eq(est(ids.read), undefined, 'emptying the chip takes the time off');
   typeEst(w, ids.read, '30');
   ok(JSON.parse(w.localStorage.getItem('focus-app-state')).todoLists.find(l => l.id === ids.m).tasks.find(t => t.id === ids.gym).est === 60, 'times are saved');
+  const pill = (listId, where = '#defaultContainer-d') => d.querySelector(`${where} .lttl-${listId}`);
+  eq(text(pill(ids.m)), '1h 25m left', 'beside Morning\'s name: the time its unchecked tasks take');
+  eq(text(pill(ids.e)), '1h 30m left', 'and beside Evening\'s');
+  ok(pill(ids.m).previousElementSibling.classList.contains('todo-title-input'), 'right after the name');
 
   console.log('\n── 3. The hourglass puts a list in Timers ──');
   eq(d.querySelectorAll('.list-timer-card').length, 0, 'no list timers before');
@@ -101,13 +105,18 @@ const card = (d, listId, pfx = 'd') => d.querySelector(`#timerStack-${pfx} .ltca
   eq(text(card(d, ids.m).querySelector('.list-timer-title')), 'Morning', 'by its name');
   eq(text(card(d, ids.m).querySelector('.timer-display')), '1:25:00', 'its time: 10m + 1h + 15m');
   eq(text(card(d, ids.m).querySelector('.list-timer-count')), '3 of 3 left', '3 of 3 tasks left');
-  eq(text(card(d, ids.m).querySelector('.timer-sub')), 'Next: Stretch · 10m', 'and the next one');
+  const rows = (listId, pfx = 'd') => [...card(d, listId, pfx).querySelectorAll('.lt-task')].map(r => text(r.querySelector('.lt-task-text')) + ' ' + text(r.querySelector('.lt-task-est')));
+  eq(rows(ids.m).join(' | '), 'Stretch 10m | Gym 1h | Shower 15m', 'its tasks under it, each with its time');
+  eq(rows(ids.m, 'm').length, 3, 'on a phone too');
+  eq(card(d, ids.m).querySelectorAll('.lt-task .task-check[role="checkbox"]').length, 3, 'each with a checkbox');
+  ok(card(d, ids.m).querySelector('.timer-sub').hidden, 'nothing to say under them');
   w.setTaskText(ids.m, ids.stretch, 'Stretch well');
-  eq(text(card(d, ids.m).querySelector('.timer-sub')), 'Next: Stretch well · 10m', 'renamed, it says so at once');
+  eq(rows(ids.m)[0], 'Stretch well 10m', 'a task renamed in Daily is renamed here at once');
   w.setTaskText(ids.m, ids.stretch, 'Stretch');
   eq(card(d, ids.m).style.getPropertyValue('--tc'), '#22C55E', 'in the list\'s color');
   eq(parseFloat(card(d, ids.m).querySelector('.timer-progress-fill').style.width), 100, 'all of it left');
   ok(!card(d, ids.m).querySelector('.play-btn, .timer-drag-handle, input'), 'no play button, grip or field: it runs as its tasks are checked');
+  ok(card(d, ids.m).querySelector('button.list-timer-title'), 'its name is a button (it opens the list in Daily)');
   eq(text(d.querySelector(`#homeContainer-d .hlchip-${ids.m} .home-timer-time`)), '1:25:00', 'Home\'s Timers show it too');
   ok(JSON.parse(w.localStorage.getItem('focus-app-state')).todoLists.find(l => l.id === ids.m).timed === true, 'the hourglass is saved');
 
@@ -117,15 +126,26 @@ const card = (d, listId, pfx = 'd') => d.querySelector(`#timerStack-${pfx} .ltca
   const remaining = () => w.eval('timersRemaining()');
   eq(remaining() - timersOnly(), 85 * 60, 'Time remaining counts the list timer with the timers');
   ok(text(d.getElementById('timerSummary-d')).includes(w.eval('fmt(timersRemaining())')), 'and shows it');
-  w.toggleTask(ids.m, ids.gym);
+  const gymCheck = (pfx = 'd') => card(d, ids.m, pfx).querySelector(`.lt-task .task-checks-${ids.gym}`);
+  gymCheck().click();                                   // checked off right there, in Timers
+  ok(w.eval(`todoLists.find(l => l.id === ${ids.m}).tasks.find(t => t.id === ${ids.gym}).done`), 'Gym checked off from its list timer');
   eq(text(card(d, ids.m).querySelector('.timer-display')), '25:00', 'Gym checked: 1 h off Morning');
+  ok(gymCheck().classList.contains('done') && gymCheck().getAttribute('aria-checked') === 'true', 'its box checked');
+  ok(gymCheck('m').classList.contains('done'), 'on the phone\'s Timers too');
+  ok(morning().querySelector(`.task-checks-${ids.gym}`).classList.contains('done'), 'and in Daily');
+  ok(card(d, ids.m).querySelector(`.lt-task .task-text-${ids.gym}`).classList.contains('done'), 'struck through');
+  eq(text(pill(ids.m)), '25m left', 'beside Morning\'s name in Daily: 25m left');
   eq(text(card(d, ids.m).querySelector('.list-timer-count')), '2 of 3 left', '2 of 3 left');
   eq(parseFloat(card(d, ids.m).querySelector('.timer-progress-fill').style.width), 29.4, 'the bar shows what\'s left (25 of 85 minutes)');
   eq(text(d.querySelector(`#homeContainer-d .hlchip-${ids.m} .home-timer-time`)), '25:00', 'on Home too');
   eq(remaining() - timersOnly(), 25 * 60, 'and off Time remaining');
   ok(text(d.getElementById('timerSummary-d')).includes(w.eval('fmt(timersRemaining())')), 'which shows it at once');
-  w.toggleTask(ids.m, ids.gym);
-  eq(text(card(d, ids.m).querySelector('.timer-display')), '1:25:00', 'unchecked: the hour comes back');
+  gymCheck().click();
+  eq(text(card(d, ids.m).querySelector('.timer-display')), '1:25:00', 'unchecked there: the hour comes back');
+  ok(!morning().querySelector(`.task-checks-${ids.gym}`).classList.contains('done') && gymCheck().getAttribute('aria-checked') === 'false', 'unchecked in Daily too');
+  w.toggleTask(ids.m, ids.shower);                      // checked in Daily: the list timer's box follows
+  ok(card(d, ids.m).querySelector(`.lt-task .task-checks-${ids.shower}`).classList.contains('done'), 'a task checked in Daily is checked in its list timer');
+  w.toggleTask(ids.m, ids.shower);
 
   console.log('\n── 5. Two lists in Timers, and a task in both ──');
   w.toggleTimedList(ids.e);
@@ -138,7 +158,16 @@ const card = (d, listId, pfx = 'd') => d.querySelector(`#timerStack-${pfx} .ltca
   eq(remaining() - timersOnly(), (25 + 30) * 60, 'and Time remaining loses it once');
   w.toggleTask(ids.e, ids.gym2);
   w.toggleTask(ids.m, ids.stretch); w.toggleTask(ids.m, ids.gym); w.toggleTask(ids.m, ids.shower);
-  eq(text(card(d, ids.m).querySelector('.timer-display')) + ' · ' + text(card(d, ids.m).querySelector('.timer-sub')), '00:00 · All done', 'all of Morning done: 00:00, All done');
+  eq(text(card(d, ids.m).querySelector('.timer-display')), '00:00', 'all of Morning done: 00:00');
+  eq(card(d, ids.m).querySelectorAll('.lt-task .task-check.done').length, 3, 'every box checked');
+  eq(text(pill(ids.m)), 'all done', 'and beside its name: all done');
+  ok(pill(ids.m).classList.contains('all-done'), 'in gray');
+  w.toggleStarList(ids.m);
+  eq(text(pill(ids.m, '#homeContainer-d .home-list-card')), 'all done', 'starred, Morning on Home says so beside its name too');
+  w.toggleTask(ids.m, ids.shower);
+  eq(text(pill(ids.m, '#homeContainer-d .home-list-card')), '15m left', 'and keeps up there as tasks are checked');
+  w.toggleTask(ids.m, ids.shower);
+  w.toggleStarList(ids.m);
 
   console.log('\n── 6. Days, Formats, Reset the day, and the switch off ──');
   w.eval(`todoLists.find(l => l.id === ${ids.e}).activeDays = [(new Date().getDay() + 1) % 7]; renderTodos();`);
@@ -164,8 +193,11 @@ const card = (d, listId, pfx = 'd') => d.querySelector(`#timerStack-${pfx} .ltca
   console.log('\n── 7. Opening a list timer opens its list ──');
   w.eval('isMobileLayout = () => false');
   w.homeToggleDesktop(true);
-  card(d, ids.e).click();
-  ok(await until(() => d.getElementById('rightPanel').dataset.page === 'daily' && !w.eval('homeDesktopOpen')), 'pressing Evening\'s list timer shows Daily');
+  card(d, ids.e).querySelector(`.lt-task .task-checks-${ids.read}`).click();
+  ok(w.eval('homeDesktopOpen'), 'checking a task in a list timer stays where it is');
+  w.toggleTask(ids.e, ids.read);
+  card(d, ids.e).querySelector('.list-timer-title').click();
+  ok(await until(() => d.getElementById('rightPanel').dataset.page === 'daily' && !w.eval('homeDesktopOpen')), 'pressing Evening\'s name in its list timer shows Daily');
   ok(await until(() => d.querySelector(`#defaultContainer-d .todo-card[data-list-id="${ids.e}"]`).classList.contains('list-flash'), 1500), 'and Evening there, flashing purple');
   eq(errors.length, 0, 'no uncaught errors');
 

@@ -5,7 +5,7 @@ import {
   getRemaining, isMobileLayout, STAR_SVG,
 } from './util.js';
 import { timers } from './timers.js';
-import { HOURGLASS_SVG, listTimeLeft, timedLists } from './tasktimes.js';
+import { HOURGLASS_SVG, listTimeLeft, listTimeLeftHtml, taskTimesOn, timedLists } from './tasktimes.js';
 import { todoLists } from './lists.js';
 import { dbdAllEntries, dbdCompare, dbdLabelFor, dbdTasks, dbdTodayKey } from './dbd.js';
 import { taskLinkEventTitle, taskLinkHomeChipHtml } from './tasklinks.js';
@@ -287,6 +287,7 @@ function homeListCard(list) {
       <div class="home-list-title">
         <span class="home-list-star">${STAR_SVG}</span>
         ${escAttr(list.title || 'Untitled')}
+        ${list.isDefault && taskTimesOn ? listTimeLeftHtml(list) : ''}
       </div>
       <div class="home-list-tasks">${rows || '<div class="home-muted-note">No tasks</div>'}</div>
     </div>`;

@@ -745,11 +745,28 @@ body.format-mode .brand-desktop { visibility: hidden; }
 .timer-card.running .timer-sub { color: color-mix(in srgb, var(--tc) 75%, var(--ink-3)); }
 
 /* a list timer: a Daily list with the hourglass, its tasks' time left; pressed, the list in Daily */
-.list-timer-card { cursor: pointer; }
 .list-timer-ico { display: flex; color: var(--timed); flex-shrink: 0; }
 .list-timer-ico .hg-glass { fill: color-mix(in srgb, var(--timed) 30%, transparent); }
-.list-timer-title { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.list-timer-card .timer-display { cursor: inherit; }
+.list-timer-title {                          /* its name, which opens the list in Daily */
+  display: block; padding: 0; text-align: left; color: inherit; cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.list-timer-title:hover { text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+.list-timer-card .timer-display { cursor: default; }
+/* its tasks, to check off right there: the time each takes beside it */
+.lt-tasks { display: flex; flex-direction: column; gap: 1px; margin: 9px -5px 0; }
+.lt-tasks:empty { display: none; }
+.lt-task {
+  display: flex; align-items: center; gap: 8px;
+  padding: 4px 5px; border-radius: var(--radius-sm);
+  --lc: var(--tc);
+}
+.lt-task:hover { background: var(--bg-hover); }
+.lt-task .task-check { width: 16px; height: 16px; border-radius: 5px; }
+.lt-task-text { flex: 1; min-width: 0; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color 0.2s; }
+.lt-task-text.done { text-decoration: line-through; color: var(--ink-3); }
+.lt-task-est { flex-shrink: 0; font-size: 11px; color: var(--timed); font-variant-numeric: tabular-nums; }
+.lt-task-text.done + .lt-task-est { color: var(--ink-3); opacity: 0.7; }
 .list-timer-count { font-size: 11.5px; color: var(--ink-3); white-space: nowrap; flex-shrink: 0; }
 .list-timer-card .timer-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* with timed tasks on and no list in Timers yet: how to add one */
@@ -903,6 +920,18 @@ body.format-mode .list-sched-row { display: flex; }
 .list-star-btn.starred .star-path { fill: var(--star); }
 .todo-card.starred { border-color: rgba(232,179,65,0.4); }
 .todo-card.starred:hover { border-color: rgba(232,179,65,0.65); }
+
+/* beside a Daily list's name (Settings → Timed tasks): what its unchecked tasks take */
+.list-time-left {
+  flex-shrink: 0;
+  padding: 3px 8px; border-radius: 999px;
+  font-size: 11px; font-weight: 600; line-height: 1.2; white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--timed); background: color-mix(in srgb, var(--timed) 13%, transparent);
+}
+.list-time-left:empty { display: none; }
+.list-time-left.all-done { color: var(--ink-3); background: var(--bg-hover); font-weight: 500; }
+.home-list-title .list-time-left { margin-left: auto; }
 
 /* the hourglass beside it (Settings → Timed tasks): the list in Timers */
 .list-timed-btn {
@@ -3905,6 +3934,14 @@ body.format-mode .ov-col .color-swatch { display: block; }   /* colours are chan
 /* a list timer in the overlay: its name over its time and how many tasks are left */
 .ov .list-timer-ico svg { width: 10px; height: 10px; }
 .ov .list-timer-count { font-size: var(--ov-small); color: var(--ink-3); }
+.ov .list-timer-title:hover { text-decoration: underline; }
+.ov .lt-tasks { margin: 3px 0 0; gap: 0; }
+.ov .lt-task { gap: 7px; padding: 1px 0; border-radius: 0; }
+.ov .lt-task:hover { background: none; }
+.ov .lt-task .task-check { width: 12px; height: 12px; border-radius: 2px; }
+.ov .lt-task-text { font-size: var(--ov-text); }
+.ov .lt-task-est { font-size: var(--ov-small); }
+.ov .list-time-left { padding: 0; background: none; font-size: var(--ov-small); font-weight: 400; }
 .ov .list-timer-hint { padding: 2px 0; border: none; border-radius: 0; font-size: var(--ov-small); }
 .ov .list-timer-hint svg { width: 10px; height: 10px; }
 .ov .list-sched-row { padding: 0 0 2px; border: none; }

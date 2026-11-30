@@ -15,7 +15,7 @@ import {
 } from './tasklinks.js';
 import { homeUpdateProgressDom, renderHome } from './home.js';
 import { calRefresh, calSave } from './calendar.js';
-import { taskEstHtml, taskTimesOn, timedBtnHtml } from './tasktimes.js';
+import { listTimeLeftHtml, taskEstHtml, taskTimesOn, timedBtnHtml } from './tasktimes.js';
 import { updateListTimers } from './timers.js';
 
 export let todoIdCounter = 0;
@@ -56,6 +56,7 @@ function buildCard(list, pfx) {
     `<button class="list-star-btn ${list.starred ? 'starred' : ''}" onclick="toggleStarList(${list.id})"
        title="${list.starred ? 'Unstar list' : 'Star list as more important'}">${STAR_SVG}</button>`;
   const timedBtn = list.isDefault && taskTimesOn ? timedBtnHtml(list) : '';   // the hourglass: in Timers
+  const timeLeft = list.isDefault && taskTimesOn ? listTimeLeftHtml(list) : '';   // "1h 25m left"
   const scheduleBtn = list.isDefault
     ? `<button class="list-sched-btn" onclick="openScheduleModal(${list.id})" title="Set active days">${DOTS_SVG}</button>`
     : '';
@@ -121,6 +122,7 @@ function buildCard(list, pfx) {
       <input class="todo-title-input" id="todo-title-${list.id}-${pfx}" value="${escAttr(list.title)}" placeholder="List title"
         oninput="setListTitle(${list.id}, this.value)"
         onblur="refreshSyncBadges()">
+      ${timeLeft}
       ${childListBadge}
       ${starBtn}
       ${timedBtn}

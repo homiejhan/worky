@@ -63,6 +63,29 @@ export function listTimersHintOn() {
 /* A list's time left (its unchecked tasks) and all of its time, in seconds. */
 export function listTimeLeft(l) { return l.tasks.reduce((s, t) => s + (t.done ? 0 : estOf(t)), 0) * 60; }
 export function listTimeTotal(l) { return l.tasks.reduce((s, t) => s + estOf(t), 0) * 60; }
+/* Beside a Daily list's title (in Daily, and on Home when it's starred): what its
+ * unchecked tasks take, "1h 25m left", or "all done"; nothing for a list with no
+ * times. Kept up by paintListTimesLeft as tasks are checked and times typed. */
+export function listTimeLeftLabel(l) {
+  if (!listTimeTotal(l)) return '';
+  const left = listTimeLeft(l) / 60;
+  return left ? `${estLabel(left)} left` : 'all done';
+}
+export function listTimeLeftHtml(l) {
+  const label = listTimeLeftLabel(l);
+  return `<span class="list-time-left lttl-${l.id}${label === 'all done' ? ' all-done' : ''}" title="What its unchecked tasks take">${label}</span>`;
+}
+export function paintListTimesLeft() {
+  if (!taskTimesOn) return;
+  todoLists.forEach(l => {
+    if (!l.isDefault) return;
+    const label = listTimeLeftLabel(l);
+    document.querySelectorAll(`.lttl-${l.id}`).forEach(el => {
+      if (el.textContent !== label) el.textContent = label;
+      el.classList.toggle('all-done', label === 'all done');
+    });
+  });
+}
 /* The list timers' time left together, for Time remaining: a task in two of
  * them under one name is one task, counted once. */
 export function timedListsRemaining() {
