@@ -5,6 +5,7 @@ import {
   getRemaining, isMobileLayout, STAR_SVG,
 } from './util.js';
 import { timers } from './timers.js';
+import { HOURGLASS_SVG, listTimeLeft, timedLists } from './tasktimes.js';
 import { todoLists } from './lists.js';
 import { dbdAllEntries, dbdCompare, dbdLabelFor, dbdTasks, dbdTodayKey } from './dbd.js';
 import { taskLinkEventTitle, taskLinkHomeChipHtml } from './tasklinks.js';
@@ -302,14 +303,23 @@ function homeStarredListsHtml(daily) {
     </section>`;
 }
 
-/* ── timers: compact remaining-time chips (tickAll keeps .tdisp-N live) ── */
+/* ── timers: compact remaining-time chips (tickAll keeps .tdisp-N live), then
+ *    the list timers' (updateListTimers keeps .ltdisp-N live) ── */
 function homeTimersHtml() {
-  if (!timers.length) return '';
+  const lists = timedLists();
+  if (!timers.length && !lists.length) return '';
   const chips = timers.map(t => `
     <div class="home-timer-chip hchip-${t.id}">
       <span class="home-timer-dot" style="background:${t.color}"></span>
       <span class="home-timer-label">${escAttr(t.label)}</span>
       <span class="home-timer-time tdisp-${t.id}">${fmt(getRemaining(t))}</span>
+    </div>`).join('') + lists.map(l => `
+    <div class="home-timer-chip home-list-timer-chip hlchip-${l.id}" role="button" tabindex="0" title="Open this list in Daily"
+      onclick="openTimedList(${l.id})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openTimedList(${l.id});}">
+      <span class="home-timer-dot ltdot-${l.id}" style="background:${l.color}"></span>
+      <span class="home-timer-label lttitle-${l.id}">${escAttr(l.title || 'Untitled list')}</span>
+      <span class="home-list-timer-ico">${HOURGLASS_SVG}</span>
+      <span class="home-timer-time ltdisp-${l.id}">${fmt(listTimeLeft(l))}</span>
     </div>`).join('');
   return `
     <section class="home-section home-sec-timers">

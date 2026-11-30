@@ -44,6 +44,8 @@ export function cloneTask(t) {
   const o = { id: t.id, text: t.text, done: t.done };
   if (t.due) o.due = t.due;
   if (t.doneOn) o.doneOn = t.doneOn;
+  const est = Math.round(Number(t.est));          // a Daily task's time, in minutes (tasktimes.js)
+  if (est > 0) o.est = est;
   return o;
 }
 

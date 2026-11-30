@@ -12,7 +12,7 @@
      passed straight through to the network — never cached.
    ════════════════════════════════════════════════════════════ */
 
-const CACHE_VERSION = 'worky-v23';
+const CACHE_VERSION = 'worky-v24';
 const SHELL_CACHE   = `${CACHE_VERSION}-shell`;
 const FONT_CACHE    = `${CACHE_VERSION}-fonts`;
 
@@ -51,6 +51,7 @@ const SHELL_FILES = [
   './js/synccopies.js',
   './js/syncmerge.js',
   './js/tasklinks.js',
+  './js/tasktimes.js',
   './js/templates.js',
   './js/theme.js',
   './js/timers.js',

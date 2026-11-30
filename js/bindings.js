@@ -28,6 +28,7 @@ import { budgetToggleDesktop } from './budget.js';
 import { syncBtnClick, syncChooseExport, syncChooseImport, syncCopiesOpen } from './sync.js';
 import { bindTheme } from './theme.js';
 import { bindDigest, digestToggleDesktop } from './digest.js';
+import { taskTimesSet } from './tasktimes.js';
 import { bindTour } from './onboarding.js';
 
 /* ───────────────────────── STATIC BINDINGS ───────────────────────── */
@@ -50,6 +51,7 @@ export function bindStatic() {
     if (b) settingsShow(b.dataset.settingsNav, 'detail');
   });
   $('settingsBackBtn')?.addEventListener('click', settingsBack);
+  $('taskTimesToggle')?.addEventListener('change', e => taskTimesSet(e.target.checked));   // Settings → Timed tasks
   $('settingsViewList')?.addEventListener('change', e => {
     const key = e.target?.dataset?.viewtoggle;
     if (key) setViewEnabled(key, e.target.checked);

@@ -184,7 +184,7 @@ function clearTimerDrop() {
 }
 function timerDropAt(card, x, y, ghost) {
   const el = hitTestAt(x, y, ghost);
-  const target = el && el.closest('.timer-card');
+  const target = el && el.closest('.timer-card:not(.list-timer-card)');   // (a list timer has no place among them)
   if (!target || target === card || target.parentElement !== card.parentElement) return null;
   const r = target.getBoundingClientRect();
   return { target, after: y > r.top + r.height / 2 };

@@ -7,6 +7,7 @@ import { syncUpdateUI } from './sync.js';
 import { renderThemePresets } from './theme.js';
 import { digestOn, digestRenderSettings, digestSetEnabled } from './digest.js';
 import { bankRenderSettings } from './bank.js';
+import { taskTimesOn } from './tasktimes.js';
 
 /* ── Settings ──
  * Master–detail. SETTINGS_SECTIONS drives the section list (#settingsNav);
@@ -18,6 +19,8 @@ import { bankRenderSettings } from './bank.js';
 const SETTINGS_SECTIONS = [
   { key: 'views',      label: 'Sections',        desc: 'Tabs on the bottom bar',
     icon: '<rect x="2.2" y="2.2" width="4.8" height="4.8" rx="1.3" stroke="currentColor" stroke-width="1.5"/><rect x="9" y="2.2" width="4.8" height="4.8" rx="1.3" stroke="currentColor" stroke-width="1.5"/><rect x="2.2" y="9" width="4.8" height="4.8" rx="1.3" stroke="currentColor" stroke-width="1.5"/><rect x="9" y="9" width="4.8" height="4.8" rx="1.3" stroke="currentColor" stroke-width="1.5"/>' },
+  { key: 'timed',      label: 'Timed tasks',     desc: 'Times for Daily tasks',
+    icon: '<path d="M4.6 2.2h6.8c0 3-2.5 4-2.5 5.8s2.5 2.8 2.5 5.8H4.6c0-3 2.5-4 2.5-5.8S4.6 5.2 4.6 2.2z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M3.4 1.8h9.2M3.4 14.2h9.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' },
   { key: 'appearance', label: 'Appearance',      desc: 'Theme, colors and fonts',
     icon: '<circle cx="8" cy="8" r="5.6" stroke="currentColor" stroke-width="1.5"/><path d="M8 2.4a5.6 5.6 0 0 1 0 11.2z" fill="currentColor"/>' },
   { key: 'gcal',       label: 'Google Calendar', desc: 'See and send events',
@@ -98,6 +101,8 @@ export function renderSettings() {
       : 'Not connected.';
   }
   gcalUpdateBtn();
+  const timed = $('taskTimesToggle');
+  if (timed) timed.checked = taskTimesOn;
   bankRenderSettings();
   digestRenderSettings();
   const build = $('appBuildLine');                     // after an update, each device should say the same

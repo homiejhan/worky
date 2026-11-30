@@ -336,3 +336,35 @@ export function syncRecordsIn(state) {
   walk(state);
   return rec => set.has(JSON.stringify(sorted(rec)));
 }
+
+/* What a copy from before build 14 can't carry: a Daily list's hourglass
+ * (`timed`) and a task's time (`est`, tasktimes.js). Focus on build 13 drops
+ * them from its lists when it takes in a copy, so a copy it writes back lacks
+ * them without anyone having taken them off. They come back from `from` (the
+ * copy it is merged with, or this device's), list by list and task by task, by
+ * id; anything else is the older copy's. */
+export const TASK_TIMES_BUILD = 14;
+export function withTaskTimes(older, from) {
+  const listsOf = st => (isObj(st) && Array.isArray(st.todoLists) ? st.todoLists : null);
+  const o = listsOf(older), f = listsOf(from);
+  if (!o || !f) return older;
+  const timed = new Set(), est = new Map();
+  f.forEach(l => {
+    if (!isRecord(l)) return;
+    if (l.timed) timed.add(l.id);
+    if (Array.isArray(l.tasks)) l.tasks.forEach(t => { if (isRecord(t) && t.est) est.set(t.id, t.est); });
+  });
+  if (!timed.size && !est.size) return older;
+  let changed = false;
+  const todoLists = o.map(l => {
+    if (!isRecord(l)) return l;
+    let out = l;
+    if (timed.has(l.id) && !('timed' in l)) { out = { ...out, timed: true }; changed = true; }
+    if (Array.isArray(l.tasks) && l.tasks.some(t => isRecord(t) && est.has(t.id) && !('est' in t))) {
+      out = { ...out, tasks: l.tasks.map(t => (isRecord(t) && est.has(t.id) && !('est' in t) ? { ...t, est: est.get(t.id) } : t)) };
+      changed = true;
+    }
+    return out;
+  });
+  return changed ? { ...older, todoLists } : older;
+}

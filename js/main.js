@@ -40,6 +40,7 @@ import {
 import { bindStatic } from './bindings.js';
 import { applyStarterProfile, tourOffer } from './onboarding.js';
 import { overlayInit } from './overlay.js';
+import { openTimedList, setTaskEst, toggleTimedList } from './tasktimes.js';
 
 /* Functions called by inline on…="…" handlers, in index.html and in the HTML the
  * modules render. Module code is not global, so these are the only names put on
@@ -48,11 +49,11 @@ Object.assign(window, {
   addDbdTask, addTask, changeTimerColor, changeTodoColor, commitEditTimer, digestAddAllTasks,
   digestAddTask, digestDismissTask, digestJump, digestLoadSample, digestRunDismiss, digestRunNow,
   gcalToggleCal, homeInsightGo, openBudgetTab, openDigestTab, openScheduleModal,
-  openSettings, openTaskLinkModal, refreshSyncBadges, removeDbdTask, removeFormatDaily,
+  openSettings, openTaskLinkModal, openTimedList, refreshSyncBadges, removeDbdTask, removeFormatDaily,
   removeFormatTimer, removeTask, removeTodoList, resetTimer, retagListTask, setDbdDue,
-  setDbdText, setListTaskDue, setListTitle, setTaskText, setTimerLabel, startEditTimer,
+  setDbdText, setListTaskDue, setListTitle, setTaskEst, setTaskText, setTimerLabel, startEditTimer,
   tagDbdTask, taskLinkFlushRename, taskLinkOpenEvent, toggleDbdTask, toggleStarList, toggleTask,
-  toggleTimer,
+  toggleTimedList, toggleTimer,
 });
 
 /* ───────────────────────── INIT ───────────────────────── */

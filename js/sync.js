@@ -18,7 +18,7 @@ import {
 import { setTourReoffer, tourMarkSeen, tourOffer, tourReoffer } from './onboarding.js';
 import { bankCloudForget, bankCloudSeen } from './bank.js';
 import { overlayApp, overlaySyncChanged } from './overlay.js';
-import { syncMerge } from './syncmerge.js';
+import { syncMerge, TASK_TIMES_BUILD, withTaskTimes } from './syncmerge.js';
 import {
   copiesIndex, copiesKeep, copiesList, copiesRecent, copiesRefresh, copiesSave, copiesStart, copiesState,
   copySummary as copySummaryOf,
@@ -309,8 +309,9 @@ function syncKeepCopy(kind, stateStr, by) {
 function syncRebase(baseStr, remote, onto) {
   try {
     const base = JSON.parse(baseStr);
-    const r = { ...remote };
+    let r = { ...remote };
     if ((Number(r.build) || 1) < STATE_BUILD) Object.keys(base).forEach(k => { if (!(k in r)) r[k] = base[k]; });
+    if ((Number(r.build) || 1) < TASK_TIMES_BUILD) r = withTaskTimes(r, base);   // (inside the lists too)
     /* the writer missed what this device has: where both changed the same thing, this device's (newer) stays */
     return syncMerge(base, onto, r, { preferLocal: true });
   } catch(e) { return null; }
@@ -576,11 +577,16 @@ function syncApplyRemote(remoteStr, remoteUpdatedAt, mergedStr, by, agreedStr) {
   let effective = mergedStr || remoteStr;
   if (!mergedStr) {
     try {
-      const remote = JSON.parse(remoteStr);
+      let remote = JSON.parse(remoteStr);
       if (remote && typeof remote === 'object' && (Number(remote.build) || 1) < STATE_BUILD) {
         const local = gatherState();
         let patched = false;
         Object.keys(local).forEach(k => { if (!(k in remote)) { remote[k] = local[k]; patched = true; } });
+        /* nor inside the lists: a list's hourglass, a task's time (build 14) */
+        if ((Number(remote.build) || 1) < TASK_TIMES_BUILD) {
+          const timed = withTaskTimes(remote, local);
+          if (timed !== remote) { remote = timed; patched = true; }
+        }
         remote.build = STATE_BUILD;
         if (patched) effective = JSON.stringify(remote);
       }
@@ -689,10 +695,11 @@ function syncMergeRemote(remoteStr, knownHash, preferLocal, baseCopy) {
   const base = baseCopy || syncBaseCopy(knownHash);
   if (!base) return null;
   try {
-    const remote = JSON.parse(remoteStr);
+    let remote = JSON.parse(remoteStr);
     if (!remote || typeof remote !== 'object') return null;
     /* fields an older build's copy lacks were not deleted there: it never knew them */
     if ((Number(remote.build) || 1) < STATE_BUILD) Object.keys(base).forEach(k => { if (!(k in remote)) remote[k] = base[k]; });
+    if ((Number(remote.build) || 1) < TASK_TIMES_BUILD) remote = withTaskTimes(remote, base);   // (inside the lists too)
     return JSON.stringify(syncMerge(base, gatherState(), remote, { preferLocal }));
   } catch(e) { return null; }
 }

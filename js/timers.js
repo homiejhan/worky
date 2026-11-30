@@ -1,4 +1,6 @@
-/* timers.js — Timer state and cards, the woke-up checkbox and the time-remaining summary. */
+/* timers.js — Timer state and cards, the list timers after them (a Daily list
+ * with the hourglass, see tasktimes.js), the woke-up checkbox and the
+ * time-remaining summary. */
 import {
   $, escAttr, fmt, getRemaining, GRIP_SVG, parseTime, pauseIcon, playIcon, resetIcon,
 } from './util.js';
@@ -6,6 +8,9 @@ import { saveToLocal } from './persistence.js';
 import { formatMode } from './formats.js';
 import { renderHome } from './home.js';
 import { bindTimerDrags } from './drag.js';
+import {
+  estLabel, HOURGLASS_SVG, listTimeLeft, listTimeTotal, listTimersHintOn, timedLists, timedListsRemaining,
+} from './tasktimes.js';
 
 export let TIMER_DEFAULTS = [
   { label: 'Productivity Timer',   seconds: 5*3600, color: '#378ADD' },
@@ -99,10 +104,97 @@ export function renderTimers() {
       stack.appendChild(card);
     });
   });
+  renderListTimers();
   bindTimerDrags();
   renderHome();
   if (wokenUp) updateTimerSummary();
   tickSchedule();
+}
+
+/* ── list timers: the time a Daily list's unchecked tasks take (tasktimes.js).
+ * They don't run: checking a task off in Daily takes its time off. Pressed, one
+ * opens its list in Daily. ── */
+function listTimerParts(l) {
+  const left = listTimeLeft(l), total = listTimeTotal(l);
+  const open = l.tasks.filter(t => !t.done), next = open[0];
+  const sub = !l.tasks.length ? 'No tasks in this list yet'
+    : !total ? 'Give its tasks a time in Daily'
+    : !next ? 'All done'
+    : `Next: ${next.text || 'Untitled task'}${next.est > 0 ? ` · ${estLabel(next.est)}` : ''}`;
+  return {
+    left: fmt(left),
+    pct: (total ? (left / total) * 100 : 0).toFixed(1) + '%',
+    count: `${open.length} of ${l.tasks.length} left`,
+    sub,
+  };
+}
+function listTimerCardHTML(l) {
+  const p = listTimerParts(l);
+  return `
+    <div class="timer-header">
+      <span class="list-timer-ico" title="A Daily list in Timers">${HOURGLASS_SVG}</span>
+      <span class="timer-title-input list-timer-title lttitle-${l.id}">${escAttr(l.title || 'Untitled list')}</span>
+    </div>
+    <div class="timer-body">
+      <div class="timer-display ltdisp-${l.id}">${p.left}</div>
+      <span class="list-timer-count ltcount-${l.id}">${p.count}</span>
+    </div>
+    <div class="timer-progress"><div class="timer-progress-fill ltfill-${l.id}" style="width:${p.pct}"></div></div>
+    <div class="timer-sub ltsub-${l.id}">${escAttr(p.sub)}</div>`;
+}
+let listTimersDrawn = null;   // which lists the list timers show (and the hint or not), as drawn
+const listTimersKey = lists => lists.map(l => l.id).join(',') + (listTimersHintOn() ? '+hint' : '');
+export function renderListTimers() {
+  const lists = timedLists();
+  listTimersDrawn = listTimersKey(lists);
+  ['timerStack-d', 'timerStack-m'].forEach(stackId => {
+    const stack = $(stackId);
+    if (!stack) return;
+    stack.querySelectorAll('.list-timer-card, .list-timer-hint').forEach(c => c.remove());
+    lists.forEach(l => {
+      const card = document.createElement('div');
+      card.className = `timer-card list-timer-card ltcard-${l.id}`;
+      card.dataset.listTimer = l.id;
+      card.style.setProperty('--tc', l.color);
+      card.setAttribute('role', 'button');
+      card.tabIndex = 0;
+      card.title = 'Open this list in Daily';
+      card.setAttribute('onclick', `openTimedList(${l.id})`);
+      card.setAttribute('onkeydown', `if(event.key==='Enter'||event.key===' '){event.preventDefault();openTimedList(${l.id});}`);
+      card.innerHTML = listTimerCardHTML(l);
+      stack.appendChild(card);
+    });
+    if (listTimersHintOn()) {
+      const hint = document.createElement('button');
+      hint.type = 'button';
+      hint.className = 'list-timer-hint';
+      hint.setAttribute('onclick', 'openTimedList()');
+      hint.innerHTML = `${HOURGLASS_SVG}<span>Add a Daily list here: press its hourglass in Daily</span>`;
+      stack.appendChild(hint);
+    }
+  });
+}
+/* After a task was checked, its time changed, or a list changed: the list
+ * timers show it (redrawn only when lists came or went), and Time remaining. */
+export function updateListTimers() {
+  const lists = timedLists();
+  if (listTimersKey(lists) !== listTimersDrawn) {
+    renderListTimers();
+    renderHome();                      // (its chips)
+  } else {
+    const set = (sel, txt) => document.querySelectorAll(sel).forEach(el => { if (el.textContent !== txt) el.textContent = txt; });
+    lists.forEach(l => {
+      const p = listTimerParts(l);
+      set(`.ltdisp-${l.id}`, p.left);
+      set(`.ltcount-${l.id}`, p.count);
+      set(`.ltsub-${l.id}`, p.sub);
+      set(`.lttitle-${l.id}`, l.title || 'Untitled list');
+      document.querySelectorAll(`.ltfill-${l.id}`).forEach(el => { if (el.style.width !== p.pct) el.style.width = p.pct; });
+      document.querySelectorAll(`.ltcard-${l.id}`).forEach(el => el.style.setProperty('--tc', l.color));
+      document.querySelectorAll(`.ltdot-${l.id}`).forEach(el => { el.style.background = l.color; });
+    });
+  }
+  if (wokenUp) updateTimerSummary();
 }
 
 /* A timer dragged by its grip to just before or after another (drag.js). Its
@@ -282,11 +374,11 @@ export function toggleWakeup() {
   saveToLocal();
 }
 
-/* The timers' time left, all of it, and when it would be over if they ran one
- * after another from now ("9:42 pm"): the summary here, and the desktop
- * overlay's est. finish (overlay.js). */
+/* The timers' time left, all of it (the list timers' too), and when it would be
+ * over if they ran one after another from now ("9:42 pm"): the summary here, and
+ * the desktop overlay's est. finish (overlay.js). */
 export function timersRemaining() {
-  return timers.reduce((sum, t) => sum + Math.round(getRemaining(t)), 0);
+  return timers.reduce((sum, t) => sum + Math.round(getRemaining(t)), 0) + timedListsRemaining();
 }
 export function timerFinishText(totalSecs = timersRemaining()) {
   const finishTime = new Date(Date.now() + totalSecs * 1000);

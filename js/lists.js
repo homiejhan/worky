@@ -1,5 +1,6 @@
 /* lists.js — Daily and custom lists: state, cards, same-name task sync, list↔task linking,
- * day-of-week schedules. */
+ * day-of-week schedules. A Daily task's time and a Daily list's hourglass (Timers)
+ * are tasktimes.js's. */
 import { CAL_DOW } from './config.js';
 import {
   $, calKeyToDate, calToday, CHECK_SVG, CHILD_SVG, closeModal, DOTS_SVG, escAttr, GRIP_SVG,
@@ -14,6 +15,8 @@ import {
 } from './tasklinks.js';
 import { homeUpdateProgressDom, renderHome } from './home.js';
 import { calRefresh, calSave } from './calendar.js';
+import { taskEstHtml, taskTimesOn, timedBtnHtml } from './tasktimes.js';
+import { updateListTimers } from './timers.js';
 
 export let todoIdCounter = 0;
 export function setTodoIdCounter(v) { todoIdCounter = v; }
@@ -52,6 +55,7 @@ function buildCard(list, pfx) {
   const starBtn =
     `<button class="list-star-btn ${list.starred ? 'starred' : ''}" onclick="toggleStarList(${list.id})"
        title="${list.starred ? 'Unstar list' : 'Star list as more important'}">${STAR_SVG}</button>`;
+  const timedBtn = list.isDefault && taskTimesOn ? timedBtnHtml(list) : '';   // the hourglass: in Timers
   const scheduleBtn = list.isDefault
     ? `<button class="list-sched-btn" onclick="openScheduleModal(${list.id})" title="Set active days">${DOTS_SVG}</button>`
     : '';
@@ -85,6 +89,7 @@ function buildCard(list, pfx) {
       : '';
     const dateCtl = !list.isDefault ? taskDateCtlHtml(list, task) : '';
     const calCtl  = !list.isDefault ? taskLinkChipHtml('list', task.id) : '';
+    const estCtl  = list.isDefault && taskTimesOn ? taskEstHtml(list, task) : '';   // how long it takes
     return `
       <div class="task-row" data-task-id="${task.id}" data-list-id="${list.id}">
         ${rowHandle}
@@ -97,6 +102,7 @@ function buildCard(list, pfx) {
           oninput="setTaskText(${list.id},${task.id},this.value)"
           onblur="refreshSyncBadges();taskLinkFlushRename('list',${task.id})"
           onkeydown="if(event.key==='Enter'){event.preventDefault();addTask(${list.id});}">
+        ${estCtl}
         ${dateCtl}
         ${calCtl}
         ${syncBadge}
@@ -117,6 +123,7 @@ function buildCard(list, pfx) {
         onblur="refreshSyncBadges()">
       ${childListBadge}
       ${starBtn}
+      ${timedBtn}
       ${scheduleBtn}
       ${removeBtn}
     </div>
@@ -157,7 +164,7 @@ function taskDateCtlHtml(list, task) {
   return `<label class="task-date-chip" title="Add to Day by Day">${CALICON_SVG}<input type="date" onchange="setListTaskDue(${list.id},${task.id},this.value)"></label>`;
 }
 
-function isListActiveToday(list) {
+export function isListActiveToday(list) {
   if (!list.activeDays) return true;                  // null → shows every day
   if (list.activeDays.length === 0) return false;     // [] → no days selected → hidden
   return list.activeDays.includes(new Date().getDay());
@@ -171,7 +178,7 @@ function fmtDays(days) {
 /* ── Daily task auto-sync (Approach 1): tasks with the same name across Daily
  *    lists stay in lockstep. Match is trimmed + case-insensitive; blank names
  *    never sync. Derived purely from names, so nothing extra is persisted.    */
-function normTaskName(s) { return (s || '').trim().toLowerCase(); }
+export function normTaskName(s) { return (s || '').trim().toLowerCase(); }
 
 // Recomputed each render: name-keys that appear on 2+ Daily tasks (→ show link badge).
 let _syncedNameKeys = new Set();
@@ -191,7 +198,7 @@ function isTaskSynced(list, task) {
 }
 
 // All Daily tasks (incl. the source) that share the source task's name.
-function syncedTaskTargets(srcList, srcTask) {
+export function syncedTaskTargets(srcList, srcTask) {
   const out = [{ list: srcList, task: srcTask }];
   if (!srcList.isDefault) return out;       // only Daily lists sync
   const key = normTaskName(srcTask.text);
@@ -304,11 +311,15 @@ export function renderTodos() {
   });
   bindAllDrags();
   renderHome();
+  updateListTimers();   // a Daily list in Timers may have come, gone or changed
 }
 
 export function setListTitle(id, value) {
   const l = listById(id);
-  if (l) { l.title = value; saveToLocal(); }
+  if (!l) return;
+  l.title = value;
+  if (l.timed) updateListTimers();   // its list timer's name
+  saveToLocal();
 }
 
 export function toggleStarList(id) {
@@ -354,6 +365,7 @@ export function changeTodoColor(id, color) {
   });
   // Tagged rows in Day by Day carry the list color (accent bar, select tint).
   if (!list.isDefault && list.tasks.some(t => t.due)) renderDbd();
+  if (list.timed) updateListTimers();   // its list timer's color
   saveToLocal();
 }
 
@@ -395,6 +407,7 @@ export function setTaskText(listId, taskId, value) {
     if (el !== document.activeElement) el.value = value;
   });
   if (!list.isDefault) taskLinkOnTaskRenamed(taskLinkRef('list', taskId), value);
+  else if (list.timed) updateListTimers();   // its list timer's "Next:" (and one name for two tasks counts once)
   saveToLocal();
 }
 
@@ -530,6 +543,7 @@ export function toggleTask(listId, taskId) {
   if (touchedDated) renderDbd();   // re-group (overdue/today/completed) + repaint tags
   saveToLocal();
   homeUpdateProgressDom();
+  updateListTimers();              // a timed task checked off takes its time off
   if (!list.isDefault) taskLinkRepaint(taskLinkRef('list', taskId));
 }
 

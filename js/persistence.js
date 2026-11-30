@@ -31,6 +31,8 @@ import {
   compressDigest, decompressDigest, digestFromOldSwitch, digestRecord, normalizeDigest, renderDigest, setDigest,
 } from './digest.js';
 import { normalizeShiftCals, setShiftCals, shiftCals } from './gcal.js';
+import { setTaskTimesOn, taskTimesOn } from './tasktimes.js';
+import { TASK_TIMES_BUILD, withTaskTimes } from './syncmerge.js';
 
 /* ───────────────────────── PERSISTENCE ───────────────────────── */
 /*
@@ -39,8 +41,9 @@ import { normalizeShiftCals, setShiftCals, shiftCals } from './gcal.js';
  *   todoIdCounter→tic taskIdCounter→tac todoLists→tl theme→th
  *   calendar→cal calEvents→ce calTemplates→ct calEventIdCtr→cec
  *   timer: id→i label→lb color→c seconds→s running→r startedAt→sa secondsAtStart→ss
- *   list:  id→i title→ti color→c isDefault→d starred→sr tasks→tk
- *   task:  id→i text→tx done→dn due→du doneOn→dw
+ *   list:  id→i title→ti color→c isDefault→d starred→sr timed→hg tasks→tk
+ *   task:  id→i text→tx done→dn due→du doneOn→dw est→es
+ *   taskTimes→tt   (Settings → Timed tasks on; timed: the hourglass, est: minutes, see tasktimes.js)
  *   dbdTask: id→i text→tx due→du done→dn doneOn→dw
  *   calEvent: id→i title→ti start→s end→e color→c type→tp
  *     fromTemplate→ft templateId→tid repeatDays→rd gcalId→gi gcalCalId→gc
@@ -60,7 +63,7 @@ export function compressState(st) {
     return o;
   };
   const cDef  = t => ({ lb:t.label, c:t.color, s:t.seconds });
-  const cTask = t => { const o = { i:t.id, tx:t.text }; if (t.done) o.dn=1; if (t.due) o.du=t.due; if (t.doneOn) o.dw=t.doneOn; return o; };
+  const cTask = t => { const o = { i:t.id, tx:t.text }; if (t.done) o.dn=1; if (t.due) o.du=t.due; if (t.doneOn) o.dw=t.doneOn; if (t.est) o.es=t.est; return o; };
   const cBudget = b => {
     const o = { ib: b.initial || 0, dy: b.daily || 0 };
     if (b.todayAllowance !== null && b.todayAllowance !== undefined) o.ta = b.todayAllowance;
@@ -74,6 +77,7 @@ export function compressState(st) {
     const o = { i:l.id, ti:l.title, c:l.color, d:l.isDefault?1:0, tk:l.tasks.map(cTask) };
     if (Array.isArray(l.activeDays)) o.ad = l.activeDays;   // [] (hidden) must survive
     if (l.starred) o.sr = 1;
+    if (l.timed) o.hg = 1;
     return o;
   };
   const cCalEv = e => {
@@ -108,6 +112,7 @@ export function compressState(st) {
     vw: viewsOffList(st.views),
     th: compressTheme(st.theme),
     dg: compressDigest(st.digest),
+    ...(st.taskTimes ? { tt: 1 } : {}),
     ...(st.shiftCals && Object.keys(st.shiftCals).length ? { sc: st.shiftCals } : {}),
     ...(st.runway && (st.runway.payday || st.runway.bills.length)
       ? { rw: { p: st.runway.payday, r: st.runway.repeat, b: st.runway.bills.map(b => ({ i: b.id, n: b.name, a: b.amount, d: b.day })) } }
@@ -128,8 +133,8 @@ function decompressState(c) {
   const dTimer = t => ({ id:t.i, label:t.lb, color:t.c, seconds:t.s,
     running:!!t.r, startedAt:t.sa ?? null, secondsAtStart:t.ss ?? null });
   const dDef  = t => ({ label:t.lb, color:t.c, seconds:t.s });
-  const dTask = t => { const o = { id:t.i, text:t.tx, done:!!t.dn }; if (t.du) o.due = t.du; if (t.dw) o.doneOn = t.dw; return o; };
-  const dList = l => ({ id:l.i, title:l.ti, color:l.c, isDefault:!!l.d, starred:!!l.sr, activeDays: Array.isArray(l.ad) ? l.ad : null, tasks:(l.tk||[]).map(dTask) });
+  const dTask = t => { const o = { id:t.i, text:t.tx, done:!!t.dn }; if (t.du) o.due = t.du; if (t.dw) o.doneOn = t.dw; if (t.es) o.est = t.es; return o; };
+  const dList = l => ({ id:l.i, title:l.ti, color:l.c, isDefault:!!l.d, starred:!!l.sr, ...(l.hg ? { timed:true } : {}), activeDays: Array.isArray(l.ad) ? l.ad : null, tasks:(l.tk||[]).map(dTask) });
   const dCalEv = e => ({
     id:e.i, title:e.ti, start:e.s, end:e.e, color:e.c,
     type:e.tp || 'event', fromTemplate:!!e.ft,
@@ -166,6 +171,7 @@ function decompressState(c) {
     views: normalizeViews(c.vw),
     theme: decompressTheme(c.th),
     digest: decompressDigest(c.dg),
+    ...(c.tt ? { taskTimes: true } : {}),
     shiftCals: normalizeShiftCals(c.sc),
     runway: normalizeRunway(c.rw ? { payday: c.rw.p, repeat: c.rw.r, bills: (c.rw.b || []).map(b => ({ id: b.i, name: b.n, amount: b.a, day: b.d })) } : null),
     bankBudget: normalizeBankBudget(c.bb ? { on: c.bb.o !== 0, items: c.bb.i, log: c.bb.l, anchor: c.bb.a ? { day: c.bb.a.d, key: c.bb.a.k, start: c.bb.a.s } : null, typed: c.bb.t } : null),
@@ -211,11 +217,15 @@ function liveTimerRecord(t) {
  * budgetCardsAlone); a build-11 device rolls the day over without it. Build 13
  * gives each timer an id of its own (timers.js → timersWithOwnIds); a build-12
  * device can give one it adds the id of another, so coloring or removing one
- * does it to the other there. */
-export const STATE_BUILD = 13;
+ * does it to the other there. Build 14 adds timed tasks (tasktimes.js): Settings
+ * → Timed tasks (taskTimes), a Daily list's hourglass (timed) and a task's time
+ * (est). A build-13 device carries taskTimes like any key it doesn't know, but
+ * drops timed and est from its lists, so a copy from one gets them back from
+ * the copy it is merged with (syncmerge.js → withTaskTimes). */
+export const STATE_BUILD = 14;
 const STATE_KNOWN_KEYS = new Set(['version', 'build', 'wokenUp', 'timerDefaults', 'timers', 'todoIdCounter',
   'taskIdCounter', 'todoLists', 'dbdTasks', 'dbdIdCounter', 'budget', 'purchaseIdCounter', 'views', 'theme',
-  'digest', 'shiftCals', 'runway', 'bankBudget', 'bankCards', 'calendar']);
+  'digest', 'taskTimes', 'shiftCals', 'runway', 'bankBudget', 'bankCards', 'calendar']);
 /* Top-level keys this build does not understand, carried through untouched so
  * an older device never strips what a newer one wrote (see syncApplyRemote). */
 let stateExtra = {};
@@ -245,6 +255,7 @@ export function gatherState() {
     todoLists: todoLists.map(l => ({
       id: l.id, title: l.title, color: l.color, isDefault: !!l.isDefault,
       starred: !!l.starred,
+      ...(l.timed ? { timed: true } : {}),
       activeDays: Array.isArray(l.activeDays) ? l.activeDays : null,
       tasks: l.tasks.map(cloneTask)
     })),
@@ -261,6 +272,7 @@ export function gatherState() {
     views: { ...views },
     theme: { ...themeGet() },
     digest: digestRecord(),
+    ...(taskTimesOn ? { taskTimes: true } : {}),
     shiftCals: normalizeShiftCals(shiftCals),
     runway: normalizeRunway(runway),
     bankBudget: { on: bankBudget.on, items: bankBudget.items, log: bankBudget.log, ...(bankBudget.anchor ? { anchor: bankBudget.anchor } : {}),
@@ -286,9 +298,11 @@ function hydrateState(st) {
   setTodoLists(st.todoLists.map(l => ({
     id: l.id, title: l.title, color: l.color, isDefault: !!l.isDefault,
     starred: !!l.starred,
+    ...(l.timed && l.isDefault ? { timed: true } : {}),
     activeDays: Array.isArray(l.activeDays) ? l.activeDays : null,
     tasks: l.tasks.map(cloneTask)
   })));
+  setTaskTimesOn(!!st.taskTimes);
   setDbdTasks((st.dbdTasks || []).map(t => ({ id: t.id, text: t.text, due: t.due, done: !!t.done, doneOn: t.doneOn })));
   setDbdIdCounter(st.dbdIdCounter ?? dbdIdCounter);
   setBudget(normalizeBudget(st.budget));
@@ -412,7 +426,10 @@ function stateTakeInOtherTab() {
   if (cur === stateStored) return;
   if (cur === null) { stateStored = null; saveToLocal(); return; }   // (cleared: this page's goes back)
   try {
-    const base = stateStored === null ? null : JSON.parse(stateStored), theirs = JSON.parse(cur);
+    const base = stateStored === null ? null : JSON.parse(stateStored);
+    let theirs = JSON.parse(cur);
+    /* a tab still on build 13 dropped the lists' hourglasses and the tasks' times: it didn't remove them */
+    if (base && theirs && (Number(theirs.build) || 1) < TASK_TIMES_BUILD) theirs = withTaskTimes(theirs, base);
     if (theirs && theirs.version === 1) {
       const local = gatherState();
       /* built on the newer of the two copies agreed with the cloud (what the tab syncing says), even with nothing else new:

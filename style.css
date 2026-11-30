@@ -35,6 +35,7 @@
   --gcal-rgb:    66,133,244;
   --gcal-dim:    rgba(66,133,244,0.10);
   --star:        #E8B341;
+  --timed:       #8B5CF6;              /* timed tasks: the hourglass and the times (tasktimes.js) */
 
   /* section identities — the app's own event palette, so lists and
      calendar events never clash with the chrome */
@@ -743,6 +744,27 @@ body.format-mode .brand-desktop { visibility: hidden; }
 }
 .timer-card.running .timer-sub { color: color-mix(in srgb, var(--tc) 75%, var(--ink-3)); }
 
+/* a list timer: a Daily list with the hourglass, its tasks' time left; pressed, the list in Daily */
+.list-timer-card { cursor: pointer; }
+.list-timer-ico { display: flex; color: var(--timed); flex-shrink: 0; }
+.list-timer-ico .hg-glass { fill: color-mix(in srgb, var(--timed) 30%, transparent); }
+.list-timer-title { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list-timer-card .timer-display { cursor: inherit; }
+.list-timer-count { font-size: 11.5px; color: var(--ink-3); white-space: nowrap; flex-shrink: 0; }
+.list-timer-card .timer-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* with timed tasks on and no list in Timers yet: how to add one */
+.list-timer-hint {
+  display: flex; align-items: center; gap: 7px;
+  width: 100%; padding: 9px 12px;
+  border: 1px dashed var(--border-mid); border-radius: var(--radius-lg);
+  background: none; color: var(--ink-3);
+  font-size: 11.5px; text-align: left; line-height: 1.35;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+.list-timer-hint svg { flex-shrink: 0; color: var(--timed); }
+.list-timer-hint:hover { color: var(--ink-2); border-color: color-mix(in srgb, var(--timed) 55%, transparent); }
+
 .timer-summary {
   display: none;
   flex-direction: column; gap: 6px;
@@ -881,6 +903,27 @@ body.format-mode .list-sched-row { display: flex; }
 .list-star-btn.starred .star-path { fill: var(--star); }
 .todo-card.starred { border-color: rgba(232,179,65,0.4); }
 .todo-card.starred:hover { border-color: rgba(232,179,65,0.65); }
+
+/* the hourglass beside it (Settings → Timed tasks): the list in Timers */
+.list-timed-btn {
+  width: 24px; height: 24px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+  color: var(--ink-3);
+  flex-shrink: 0;
+  transition: all 0.2s var(--spring);
+  touch-action: manipulation;
+}
+.list-timed-btn:hover { color: var(--timed); background: color-mix(in srgb, var(--timed) 12%, transparent); transform: scale(1.1); }
+.list-timed-btn.timed { color: var(--timed); }
+.list-timed-btn.timed .hg-glass { fill: color-mix(in srgb, var(--timed) 30%, transparent); }
+
+/* a list timer, pressed, opens its list in Daily: the list says so */
+.todo-card.list-flash { animation: listFlash 1.4s var(--ease); }
+@keyframes listFlash {
+  0%, 35% { box-shadow: 0 0 0 2px var(--timed), var(--shadow-card); }
+  100%    { box-shadow: var(--shadow-card); }
+}
 
 /* ═══════════════════════════════════════════════════════
    DAY-BY-DAY TASKS (My Lists tab)
@@ -1060,8 +1103,41 @@ body.format-mode .list-sched-row { display: flex; }
 .task-row:hover .task-date-clear { opacity: 0.8; }
 .task-date-clear:hover { color: var(--danger); }
 
+/* how long a Daily task takes (Settings → Timed tasks): an hourglass and the time, typed in place */
+.task-est {
+  display: inline-flex; align-items: center; gap: 3px;
+  flex-shrink: 0;
+  padding: 2px 7px 2px 6px;
+  border-radius: 999px;
+  font-size: 11px; line-height: 1;
+  color: var(--ink-3);
+  background: var(--bg-hover);
+  cursor: text;
+  opacity: 0.55;
+  transition: opacity 0.15s, color 0.15s, background 0.15s;
+}
+.task-est svg { width: 10px; height: 10px; flex-shrink: 0; }
+.task-row:hover .task-est, .task-est:focus-within { opacity: 1; }
+.task-est.has-est { opacity: 1; color: var(--timed); background: color-mix(in srgb, var(--timed) 13%, transparent); }
+.task-est:focus-within { color: var(--timed); box-shadow: 0 0 0 1px color-mix(in srgb, var(--timed) 55%, transparent); }
+.task-est-input {
+  width: 5.4ch; min-width: 0; padding: 0;
+  font: inherit; font-variant-numeric: tabular-nums;
+  color: inherit; background: none; border: none; outline: none;
+}
+.task-est-input::placeholder { color: var(--ink-3); opacity: 0.8; }
+@supports (field-sizing: content) {          /* as wide as the time in it, where browsers can */
+  .task-est-input { width: auto; field-sizing: content; min-width: 3ch; max-width: 8ch; }
+}
+/* no time yet: just the hourglass, until it's pressed */
+.task-est:not(.has-est):not(:focus-within) { gap: 0; padding: 3px 5px; }
+.task-est:not(.has-est):not(:focus-within) .task-est-input { width: 0; min-width: 0; }
+.task-est-input:focus-visible { outline: none; }
+.task-text.done ~ .task-est.has-est { opacity: 0.6; }
+
 /* touch devices have no hover — keep the affordances visible */
 @media (hover: none) {
+  .task-est        { opacity: 0.85; }
   .task-date-chip  { opacity: 0.85; }
   .task-date-clear { opacity: 0.7; }
   .dbd-tag-select  { opacity: 1; }
@@ -1456,6 +1532,9 @@ body.format-mode .list-sched-row { display: flex; }
   font-feature-settings: "tnum";
   color: var(--ink);
 }
+.home-list-timer-chip { cursor: pointer; }
+.home-list-timer-ico { display: flex; color: var(--timed); margin: 0 -4px 0 -2px; }
+.home-list-timer-ico svg { width: 11px; height: 11px; }
 
 /* calendar agenda */
 .home-cal-card { display: flex; flex-direction: column; gap: 7px; padding: 9px; }
@@ -3694,7 +3773,7 @@ body.format-mode .ov-col .color-swatch { display: block; }   /* colours are chan
 .ov-col .fmt-add-timer { margin-top: 8px; }
 .ov-col .fmt-add-daily { align-self: flex-start; }
 .ov-col .fmt-add-timer:hover, .ov-col .fmt-add-daily:hover { border-color: var(--line); color: var(--ink); background: none; }
-.ov-col .fmt-remove-timer, .ov-col .fmt-remove-daily, .ov-col .list-sched-btn, .ov-col .task-del, .ov-col .list-star-btn, .ov-col .todo-delete-btn { width: 18px; height: 18px; font-size: 13px; }
+.ov-col .fmt-remove-timer, .ov-col .fmt-remove-daily, .ov-col .list-sched-btn, .ov-col .task-del, .ov-col .list-star-btn, .ov-col .list-timed-btn, .ov-col .todo-delete-btn { width: 18px; height: 18px; font-size: 13px; }
 .ov-col .drag-handle, .ov-col .list-drag-handle { width: 10px; }
 .ov-col .add-btn { padding: 2px 8px; font-size: var(--ov-small); font-weight: 400; color: var(--ink-2); border-color: var(--border-mid); border-radius: 4px; }
 .ov-col .add-btn:hover { color: var(--ink); border-color: var(--line); background: none; }
@@ -3816,10 +3895,18 @@ body.format-mode .ov-col .color-swatch { display: block; }   /* colours are chan
 .ov .todo-accent-strip { display: none; }
 .ov .todo-card-header { padding: 0; gap: 6px; background: none; border: none; }
 .ov .todo-title-input { font-size: var(--ov-text); font-weight: 700; color: var(--lc); }
-.ov .list-star-btn:not(.starred) { opacity: 0; }
-.ov .todo-card:hover .list-star-btn { opacity: 1; }
-.ov .list-star-btn:hover { background: none; transform: none; }
-.ov .list-star-btn svg { width: 11px; height: 11px; }
+.ov .list-star-btn:not(.starred), .ov .list-timed-btn:not(.timed) { opacity: 0; }
+.ov .todo-card:hover .list-star-btn, .ov .todo-card:hover .list-timed-btn { opacity: 1; }
+.ov .list-star-btn:hover, .ov .list-timed-btn:hover { background: none; transform: none; }
+.ov .list-star-btn svg, .ov .list-timed-btn svg { width: 11px; height: 11px; }
+.ov .task-est { padding: 0 4px; font-size: var(--ov-small); background: none; border: 1px solid var(--border); border-radius: 4px; }
+.ov .task-est svg { width: 9px; height: 9px; }
+.ov .task-est.has-est { border-color: color-mix(in srgb, var(--timed) 45%, transparent); background: none; }
+/* a list timer in the overlay: its name over its time and how many tasks are left */
+.ov .list-timer-ico svg { width: 10px; height: 10px; }
+.ov .list-timer-count { font-size: var(--ov-small); color: var(--ink-3); }
+.ov .list-timer-hint { padding: 2px 0; border: none; border-radius: 0; font-size: var(--ov-small); }
+.ov .list-timer-hint svg { width: 10px; height: 10px; }
 .ov .list-sched-row { padding: 0 0 2px; border: none; }
 .ov .list-sched-pill { padding: 0; font-size: var(--ov-small); font-weight: 400; color: var(--ink-3); background: none; }
 .ov .todo-tasks { padding: 2px 0 0; min-height: 0; }
