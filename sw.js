@@ -12,7 +12,7 @@
      passed straight through to the network — never cached.
    ════════════════════════════════════════════════════════════ */
 
-const CACHE_VERSION = 'worky-v24';
+const CACHE_VERSION = 'worky-v25';
 const SHELL_CACHE   = `${CACHE_VERSION}-shell`;
 const FONT_CACHE    = `${CACHE_VERSION}-fonts`;
 
@@ -43,6 +43,7 @@ const SHELL_FILES = [
   './js/lists.js',
   './js/onboarding.js',
   './js/overlay.js',
+  './js/particles.js',
   './js/persistence.js',
   './js/runway.js',
   './js/settings.js',

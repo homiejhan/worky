@@ -2,6 +2,7 @@
 import { $, closeModal, escAttr, showToast } from './util.js';
 import { saveToLocal } from './persistence.js';
 import { ambientRefresh } from './ambient.js';
+import { particlesRefresh } from './particles.js';
 
 export let theme = null;          // normalized theme record (see below)
 export function setTheme(v) { theme = v; }
@@ -150,6 +151,34 @@ export function themeLuma(h) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 function themeRgbStr(h) { return themeHexToRgb(h).join(','); }
+/* Contrast as WCAG measures it (1 to 21), from each colour's relative luminance. */
+function themeLum(h) {
+  const [r, g, b] = themeHexToRgb(h).map(x => { x /= 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+export function themeContrast(a, b) {
+  const x = themeLum(a), y = themeLum(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+/* The backdrop behind everything, after homiejhan.github.io/portfolio: the
+ * background, a shade deeper at the top, turning toward the text colour down the
+ * screen (lighter on a dark theme, darker on a light one) only as far as all of
+ * the theme's text still reads on it there: its text at 7:1, secondary text at
+ * 4.5:1, faint text at 2.5:1. Over it a faint green and blue glow along the top,
+ * and particles drifting up (particles.js). */
+export function themeBackdrop(t) {
+  const lightTheme = themeLum(t.ink) < themeLum(t.bg);
+  const top = themeMix(t.bg, lightTheme ? '#ffffff' : '#000000', 0.25);
+  const reads = c => themeContrast(t.ink, c) >= 7 && themeContrast(t.ink2, c) >= 4.5 && themeContrast(t.ink3, c) >= 2.5;
+  let f = 0;
+  for (let k = 1; k <= 50; k++) { if (!reads(themeMix(t.bg, t.ink, k / 100))) break; f = k / 100; }
+  const end = themeMix(t.bg, t.ink, f);
+  const at = p => themeMix(top, end, p);   // eased: slow from the top, quicker through the middle, settling at the bottom
+  return {
+    lightTheme, top, end,
+    gradient: `linear-gradient(to bottom, ${top} 0%, ${at(0.03)} 16%, ${at(0.2)} 36%, ${at(0.5)} 54%, ${at(0.8)} 72%, ${at(0.96)} 88%, ${end} 100%)`,
+  };
+}
 function themeIsGrey(h) { const [r, g, b] = themeHexToRgb(h); return r === g && g === b; }
 /* Rotate a hex colour's hue by `deg` (keeps saturation/lightness) — used to
  * derive the two companion accents that colour the ambient wash. A grey has no
@@ -257,8 +286,19 @@ export function applyTheme() {
    * grey accent (the themes here) has none, so the background stays plain */
   const plain = themeIsGrey(t.accent);
   root.setProperty('--ambient-alpha', plain ? '0' : light ? '0.75' : '1');
-  /* (nor does Settings offer to move what isn't there) */
-  document.querySelectorAll('.settings-motion-row, #themeMotionHint').forEach(el => { el.style.display = plain ? 'none' : ''; });
+  /* the backdrop: a gradient as far as the text reads, a glow along the top, and
+   * particles over it in the text's colour, green and blue (themeBackdrop,
+   * particles.js); a background image takes its place */
+  const bd = themeBackdrop(t);
+  const glowA = bd.lightTheme ? 0.08 : 0.17;
+  root.setProperty('--backdrop', hasImg ? 'none' : bd.gradient);
+  root.setProperty('--glow', hasImg ? 'none' : bd.lightTheme
+    ? `radial-gradient(42% 42% at 34% -6%, rgba(16,185,129,${glowA}), transparent 70%), radial-gradient(42% 42% at 66% -6%, rgba(37,99,235,${glowA}), transparent 70%)`
+    : `radial-gradient(42% 42% at 34% -6%, rgba(52,211,153,${glowA}), transparent 70%), radial-gradient(42% 42% at 66% -6%, rgba(56,160,255,${glowA}), transparent 70%)`);
+  root.setProperty('--particle-rgb', themeRgbStr(t.ink));
+  root.setProperty('--particle-accent-rgb', bd.lightTheme ? '5,150,105' : '70,232,176');     // green
+  root.setProperty('--particle-accent2-rgb', bd.lightTheme ? '37,99,235' : '92,176,255');    // blue
+  root.setProperty('--particle-alpha', bd.lightTheme ? '0.55' : '1');
   root.setProperty('--star', light ? '#c8921a' : '#E8B341');
   root.setProperty('--danger',     t.danger);
   root.setProperty('--on-danger',  themeLuma(t.danger) > 0.62 ? '#2b0a07' : '#ffffff');   // (as --on-accent: dark only on a light red)
@@ -288,6 +328,7 @@ export function applyTheme() {
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', t.bg);
   ambientRefresh();                          // the moving lights take the new colors (ambient.js)
+  particlesRefresh();                        // and the particles theirs (particles.js)
 }
 
 /* Palette + type from a preset; the background image is a separate

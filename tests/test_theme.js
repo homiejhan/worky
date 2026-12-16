@@ -32,7 +32,7 @@ console.log('\n── 1. Default boot applies Black ──');
   eq(rootVar(w, '--line'), blk.line, 'outlines (--line) in the theme\'s line colour');
   ok(rootVar(w, '--border').startsWith(`rgba(${rgb(blk.line)},`) && rootVar(w, '--border-strong') === `rgba(${rgb(blk.line)},1)`, 'borders drawn from the outlines');
   eq(rootVar(w, '--ambient-alpha'), '0', 'a grey accent: no coloured lights behind, the background stays plain');
-  ok(d.querySelector('.settings-motion-row').style.display === 'none' && d.getElementById('themeMotionHint').style.display === 'none', 'so Settings doesn\'t offer to move them');
+  ok(d.querySelector('.settings-motion-row').style.display !== 'none', 'Settings still offers Moving background: the particles move in every theme (test_particles.js)');
   eq(rootVar(w, '--radius-md'), blk.radius + 'px', 'radius md');
   eq(rootVar(w, '--font-size'), '14px', 'font size');
   ok(rootVar(w, '--font-sans').includes("'DM Sans'"), 'font stack DM Sans');

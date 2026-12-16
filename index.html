@@ -24,12 +24,16 @@
 
 <!-- Theme background image layer (painted beneath every panel) -->
 <div class="theme-bg" id="themeBg" aria-hidden="true"></div>
+<!-- The backdrop: the background turning lighter down the screen (darker on a light theme), as far as the text reads, with a faint green and blue glow along the top (theme.js → themeBackdrop) -->
+<div class="backdrop" id="backdrop" aria-hidden="true"></div>
 <!-- Ambient colour wash: soft lights in the accent colors (js/ambient.js draws them drifting into a small canvas; the blobs are the still picture without one) -->
 <div class="ambient" id="ambient" aria-hidden="true">
   <i class="ambient-blob ambient-a"></i>
   <i class="ambient-blob ambient-b"></i>
   <i class="ambient-blob ambient-c"></i>
 </div>
+<!-- Particles drifting up over it all (js/particles.js) -->
+<canvas class="particles" id="particles" aria-hidden="true"></canvas>
 
 <!-- ════════ DESKTOP LAYOUT ════════ -->
 <div class="desktop-app" id="desktopApp">
@@ -489,7 +493,7 @@
             <span class="gcal-toggle-track"></span>
           </label>
         </div>
-        <div class="modal-sub" id="themeMotionHint">The colors behind everything drift and mix, and what's on now pulses on Home, while you're using Focus. In the background or left alone for a few minutes it holds still, so it doesn't keep your computer or phone busy. On this device only.</div>
+        <div class="modal-sub" id="themeMotionHint">Particles drift up behind everything while you're using Focus (with an accent in color, its colors drift and mix too, and what's on now pulses on Home). In the background or left alone for a few minutes they hold still, so they don't keep your computer or phone busy. Off, they stay where they are. On this device only.</div>
       </section>
 
       <section class="settings-section" data-settings-section="gcal">

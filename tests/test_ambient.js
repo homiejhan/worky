@@ -15,6 +15,7 @@ function withCanvas(state) {
   return w => {
     state.frames = 0; state.colors = [];
     w.HTMLCanvasElement.prototype.getContext = function () {
+      if (this.id === 'particles') return null;   // (the particles over the backdrop: test_particles.js)
       return {
         clearRect() { state.frames++; },
         fillRect() {},
