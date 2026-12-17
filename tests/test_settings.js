@@ -26,6 +26,7 @@ console.log('\n── 1. Structure: every old control still exists, in exactly o
     digestRunSettingsBtn: 'digest', digestOpenRunBtn: 'digest', digestSampleBtn: 'digest', digestClearBtn: 'digest',
     helpOpenLink: 'help', tourReplayBtn: 'help', clearStorageBtn: 'data',
     assistAiToggle: 'assistant', assistAiSizes: 'assistant', assistAiStatus: 'assistant', assistAiRemoveBtn: 'assistant',
+    assistVoiceToggle: 'assistant', assistVoiceStatusS: 'assistant', assistVoiceRemoveBtn: 'assistant',
   };
   Object.entries(home).forEach(([id, key]) => {
     const el = d.getElementById(id);

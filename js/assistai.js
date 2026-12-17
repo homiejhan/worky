@@ -31,6 +31,7 @@ let aiLoading = null;
 let aiIdleTimer = null;
 let aiQueue = Promise.resolve();
 let aiRemoved = false;                        // Remove the download was pressed: a load still under way is thrown away
+let aiKeepEngine = false;                     // (and whether voice, assistvoice.js, still needs the engine's files)
 const aiListeners = new Set();
 
 export function aiLoadPrefs() {
@@ -47,7 +48,29 @@ export function aiOnChange(fn) { aiListeners.add(fn); return () => aiListeners.d
 function aiEmit() { aiListeners.forEach(fn => { try { fn(); } catch (e) {} }); }
 
 /* ── loading ── */
-async function pickDevice() {
+/* Transformers.js, imported once (for voice too: assistvoice.js), keeping what it
+ * downloads in this device's `focus-ai` cache. */
+let aiLibLoad = null;
+export function aiLib() {
+  if (!aiLibLoad) {
+    aiLibLoad = import(AI_LIB_URL)
+      .then(T => { T.env.cacheKey = AI_CACHE; T.env.allowLocalModels = false; return T; })
+      .catch(e => { aiLibLoad = null; throw new Error(aiReadableError(e, 'lib')); });
+  }
+  return aiLibLoad;
+}
+/* Deletes downloaded files from the `focus-ai` cache: those of these models, or
+ * (all) everything, the engine too. */
+export async function aiCacheForget(modelIds, all) {
+  if (typeof caches === 'undefined') return;
+  try {
+    if (all) { await caches.delete(AI_CACHE); return; }
+    const c = await caches.open(AI_CACHE);
+    const reqs = await c.keys();
+    await Promise.all(reqs.filter(r => modelIds.some(id => r.url.includes(`/${id}/`))).map(r => c.delete(r)));
+  } catch (e) {}
+}
+export async function aiPickDevice() {
   try {
     if (typeof navigator !== 'undefined' && navigator.gpu) {
       const adapter = await navigator.gpu.requestAdapter();
@@ -65,20 +88,14 @@ export function aiReadableError(err, stage) {
   if (/memory|alloc|out of|oom|buffer size|too large|quota/i.test(msg)) return 'there isn\'t enough memory for it here (try Small)';
   return msg.slice(0, 160) || 'something went wrong';
 }
-const isDownloadError = e => /fetch|network|locate file|load failed|tokenizer_class|status|\b40[34]\b/i.test(String((e && e.message) || e));
+export const aiIsDownloadError = e => /fetch|network|locate file|load failed|tokenizer_class|status|\b40[34]\b/i.test(String((e && e.message) || e));
 
 /* The engine: Transformers.js with one Qwen3.5 model, text only (the vision part
  * isn't downloaded). generate(prompt) → the reply's text. */
-async function loadEngine(size, onProgress) {
-  let T;
-  try { T = await import(AI_LIB_URL); }
-  catch (e) { throw new Error(aiReadableError(e, 'lib')); }
-  T.env.cacheKey = AI_CACHE;
-  T.env.allowLocalModels = false;
-  let device = await pickDevice();
-  const id = AI_MODELS[size].id;
+/* A Transformers.js progress_callback that adds up all the files: onProgress({ loaded, total }). */
+export function aiProgressAdder(onProgress) {
   const files = new Map();
-  const progress_callback = p => {
+  return p => {
     if (!p || !p.file) return;
     if (p.status === 'progress' && p.total) files.set(p.file, { loaded: p.loaded || 0, total: p.total });
     else if (p.status === 'done' && files.has(p.file)) { const f = files.get(p.file); f.loaded = f.total; }
@@ -86,13 +103,19 @@ async function loadEngine(size, onProgress) {
     files.forEach(f => { loaded += f.loaded; total += f.total; });
     onProgress({ loaded, total });
   };
+}
+async function loadEngine(size, onProgress) {
+  const T = await aiLib();
+  let device = await aiPickDevice();
+  const id = AI_MODELS[size].id;
+  const progress_callback = aiProgressAdder(onProgress);
   const load = dev => T.AutoModelForCausalLM.from_pretrained(id, { dtype: { embed_tokens: 'q4', decoder_model_merged: 'q4' }, device: dev, progress_callback });
   let tokenizer, model;
   try {
     tokenizer = await T.AutoTokenizer.from_pretrained(id, { progress_callback });
     try { model = await load(device); }
     catch (e) {                                  // the graphics chip can't run it: the processor can, more slowly
-      if (device !== 'webgpu' || isDownloadError(e)) throw e;
+      if (device !== 'webgpu' || aiIsDownloadError(e)) throw e;
       device = 'wasm';
       model = await load(device);
     }
@@ -124,7 +147,7 @@ export function aiEnsure() {
       aiLoading = null;
       if (!aiPrefs.on || aiPrefs.size !== size) {          // changed meanwhile
         engine.dispose();
-        if (aiRemoved && typeof caches !== 'undefined') caches.delete(AI_CACHE).catch(() => {});   // (what it saved after the delete)
+        if (aiRemoved) aiCacheForget(Object.values(AI_MODELS).map(m => m.id), !aiKeepEngine);   // (what it saved after the delete)
         return aiEnsure();
       }
       aiEngine = engine;
@@ -173,15 +196,17 @@ export function aiSetSize(size) {
   aiSavePrefs();
   aiUnload().then(() => { if (aiPrefs.on) aiEnsure().catch(() => {}); });
 }
-/* Deletes the downloaded model (and the engine) from this device, and turns it off. */
-export async function aiRemoveDownload() {
+/* Deletes the downloaded model from this device, and turns it off. keepEngine:
+ * voice still uses Transformers.js and its runtime, so they stay. */
+export async function aiRemoveDownload(keepEngine = false) {
   aiRemoved = true;
+  aiKeepEngine = !!keepEngine;
   aiPrefs.on = false;
   aiPrefs.ready = '';
   aiSavePrefs();
   await aiUnload();
   aiState = 'off'; aiError = '';
-  try { if (typeof caches !== 'undefined') await caches.delete(AI_CACHE); } catch (e) {}
+  await aiCacheForget(Object.values(AI_MODELS).map(m => m.id), !keepEngine);
   aiEmit();
 }
 

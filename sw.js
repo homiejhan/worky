@@ -17,7 +17,7 @@
      passed straight through to the network — never cached.
    ════════════════════════════════════════════════════════════ */
 
-const CACHE_VERSION = 'worky-v26';
+const CACHE_VERSION = 'worky-v27';
 const SHELL_CACHE   = `${CACHE_VERSION}-shell`;
 const FONT_CACHE    = `${CACHE_VERSION}-fonts`;
 const AI_CACHE      = 'focus-ai';              // js/assistai.js AI_CACHE: kept across versions
@@ -35,6 +35,7 @@ const SHELL_FILES = [
   './js/assistant.js',
   './js/assistdo.js',
   './js/assistparse.js',
+  './js/assistvoice.js',
   './js/bank.js',
   './js/bankbudget.js',
   './js/bindings.js',

@@ -1,9 +1,10 @@
 /* assistant.js — The assistant: a chat panel that does what a message asks. The
- * chat button in the toolbar (or / on a computer) opens it. A message is read by
- * the quick commands (assistparse.js) or, when it's on, by the local AI
- * (assistai.js); assistdo.js carries out what it asked and says what it did, with
- * Undo. The conversation lives on this page only: it isn't saved or synced. Not in
- * the desktop app's overlay panel. Settings → Assistant is drawn here too. */
+ * chat button in the toolbar (or / on a computer) opens it. A message is typed, or
+ * said into the microphone (assistvoice.js writes it down), and read by the quick
+ * commands (assistparse.js) or, when it's on, by the local AI (assistai.js);
+ * assistdo.js carries out what it asked and says what it did, with Undo. The
+ * conversation lives on this page only: it isn't saved or synced. Not in the
+ * desktop app's overlay panel. Settings → Assistant is drawn here too. */
 import { $, escAttr, isMobileLayout } from './util.js';
 import { assistContext, runActions } from './assistdo.js';
 import { findDay, quickParse } from './assistparse.js';
@@ -11,6 +12,10 @@ import {
   AI_MODELS, aiDevice, aiEnsure, aiError, aiLoadPrefs, aiOnChange, aiPrefs, aiProgress, aiRemoveDownload,
   aiSetOn, aiSetSize, aiState, aiActions,
 } from './assistai.js';
+import {
+  VOICE_MODEL, voiceDevice, voiceEnsure, voiceError, voiceLoadPrefs, voiceOnChange, voicePrefs, voiceProgress,
+  voiceRecord, voiceRemoveDownload, voiceSetOn, voiceState, voiceSupported, voiceTranscribe,
+} from './assistvoice.js';
 import { overlayApp } from './overlay.js';
 import { openSettings } from './settings.js';
 
@@ -19,9 +24,12 @@ let assistLog = [];          // { id, who: 'me'|'bot', text, lines, undo, undone
 let assistMsgId = 1;
 let assistBusy = false;
 let assistReturnFocus = null;
+let voiceRec = null;         // the recording under way ({ stop, cancel, done })
+let voicePhase = '';         // '' · loading (the first download) · listening · writing
 
 const EXAMPLES = ['add milk and eggs to groceries', 'remind me to call mom tomorrow', 'dentist tuesday 3 to 4',
   'spent $12 on lunch', "what's left today?", 'done laundry'];
+const MIC_SVG = '<svg class="assist-mic-glyph" width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="5.5" y="1.8" width="5" height="8.2" rx="2.5" stroke="currentColor" stroke-width="1.6"/><path d="M3.2 7.6a4.8 4.8 0 0 0 9.6 0M8 12.4v2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
 const KIND_ICON = {
   done: '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 6.2l2.2 2.2 4.8-5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   warn: '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M6 3v3.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="6" cy="9" r=".9" fill="currentColor"/></svg>',
@@ -44,6 +52,7 @@ export function assistantOpen() {
 export function assistantClose() {
   const panel = $('assistPanel');
   if (!panel) return;
+  if (voiceRec) voiceRec.cancel();               // (closing it mid-sentence throws the recording away)
   assistOpen = false;
   panel.hidden = true;
   document.documentElement.classList.remove('assist-open');
@@ -75,7 +84,7 @@ function linesHtml(m) {
   return m.lines.map(l => `<div class="assist-line ${l.kind}">${KIND_ICON[l.kind] ? `<span class="assist-ico">${KIND_ICON[l.kind]}</span>` : ''}<span>${escAttr(l.text).replace(/\n/g, '<br>')}</span></div>`).join('');
 }
 function msgHtml(m) {
-  if (m.who === 'me') return `<div class="assist-msg me">${escAttr(m.text)}</div>`;
+  if (m.who === 'me') return `<div class="assist-msg me">${m.spoken ? `<span class="assist-spoken" title="Said into the microphone">${MIC_SVG}</span>` : ''}${escAttr(m.text)}</div>`;
   if (m.pending) return `<div class="assist-msg bot pending"><span class="assist-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>${escAttr(m.pending)}</span></div>`;
   const undo = m.undo && m.undo.length
     ? `<div class="assist-acts">${m.undone ? '<span class="assist-undone">Undone</span>' : `<button class="assist-chip" data-assist-undo="${m.id}">Undo</button>`}</div>` : '';
@@ -90,7 +99,7 @@ function emptyHtml() {
   return `
     <div class="assist-empty">
       <div class="assist-empty-title">Tell Focus what to do</div>
-      <div class="assist-empty-sub">Add tasks and events, check things off, log spending, run timers, or ask what's left. Everything I do shows here, with Undo.</div>
+      <div class="assist-empty-sub">Add tasks and events, check things off, log spending, run timers, or ask what's left${voiceSupported() ? ': type it, or press the microphone and say it' : ''}. Everything I do shows here, with Undo.</div>
       <div class="assist-examples">${EXAMPLES.map(x => `<button class="assist-chip" data-assist-example="${escAttr(x)}">${escAttr(x)}</button>`).join('')}</div>
     </div>`;
 }
@@ -180,6 +189,11 @@ function runUndo(m) {
 }
 async function runFor(m, actions, src) {
   if (actions.some(a => a.do === 'undo')) { fill(m, undoLast(), src); return; }
+  if (actions.some(a => a.do === 'voice_on')) {
+    voiceSetOn(true);
+    fill(m, { lines: [{ kind: 'done', text: 'Turned on voice. Getting it ready (the line above the box says how far); then press the microphone and talk.' }], undo: [], choices: [], confirm: null }, src);
+    return;
+  }
   if (actions.some(a => a.do === 'open_assistant_settings')) {
     assistantClose();
     openSettings('assistant');
@@ -191,12 +205,12 @@ async function runFor(m, actions, src) {
   if (res.close && isMobileLayout()) assistantClose();
 }
 
-/* Sends a message: the reply comes in below it. */
-export async function assistantSend(raw) {
+/* Sends a message: the reply comes in below it. spoken: it was said, not typed. */
+export async function assistantSend(raw, { spoken = false } = {}) {
   const text = String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, 600);
   if (!text || assistBusy) return;
   assistBusy = true;
-  assistLog.push({ id: assistMsgId++, who: 'me', text });
+  assistLog.push({ id: assistMsgId++, who: 'me', text, spoken });
   const m = botMsg({ pending: 'Thinking…' });
   renderAssistant();
   try {
@@ -219,6 +233,83 @@ async function runChoice(m, actions) {
   renderAssistant();
   try { await runFor(r, actions, ''); }
   finally { assistBusy = false; renderAssistant(); }
+}
+
+/* ───────────────────────── VOICE ───────────────────────── */
+function voiceLine(text) {
+  const el = $('assistVoiceLine');
+  if (!el) return;
+  el.textContent = text || '';
+  el.hidden = !text;
+}
+function voiceLoadingText() {
+  const { loaded, total } = voiceProgress;
+  return total ? `Getting voice ready… ${Math.floor(loaded / total * 100)}% (${mb(loaded)} of ${mb(total)})` : 'Getting voice ready…';
+}
+function paintMic() {
+  const b = $('assistMicBtn');
+  if (!b) return;
+  b.hidden = !voiceSupported();
+  b.classList.toggle('listening', voicePhase === 'listening');
+  b.classList.toggle('busy', voicePhase === 'writing' || voicePhase === 'loading');
+  b.setAttribute('aria-pressed', String(voicePhase === 'listening'));
+  const label = voicePhase === 'listening' ? 'Done talking' : 'Talk to the assistant';
+  b.title = label;
+  b.setAttribute('aria-label', label);
+}
+function micErrorText(e) {
+  const n = e && e.name;
+  if (n === 'NotAllowedError' || n === 'SecurityError') return 'Focus isn’t allowed to use the microphone. Allow it in this browser’s settings for the site, then try again.';
+  if (n === 'NotFoundError' || n === 'OverconstrainedError') return 'There’s no microphone here.';
+  if (n === 'NotReadableError' || n === 'AbortError') return 'The microphone is busy in another app.';
+  return `The microphone didn’t start: ${(e && e.message) || e}`;
+}
+function offerVoice() {
+  const m = botMsg({});
+  fill(m, {
+    lines: [{ kind: 'info', text: `To talk to me, Focus downloads a small speech model once (${VOICE_MODEL.size}) and runs it on this device, so your voice never leaves it.` }],
+    undo: [], choices: [{ label: 'Turn on voice', actions: [{ do: 'voice_on' }] }], confirm: null,
+  }, '');
+  renderAssistant();
+}
+/* The microphone: press, talk, and it stops by itself when you go quiet (or press
+ * again). What you said is written down and sent. */
+export async function assistMicTap() {
+  if (voiceRec) { voiceRec.stop(); return; }        // done talking
+  if (voicePhase) return;                            // (still writing the last one down)
+  if (!voiceSupported()) { voiceLine('This browser can’t record from a microphone.'); return; }
+  if (!voicePrefs.on) { offerVoice(); return; }
+  if (!voicePrefs.ready && voiceState !== 'ready') { // the first download: once it's in, press again
+    voicePhase = 'loading'; paintMic(); voiceLine(voiceLoadingText());
+    try { await voiceEnsure(); voiceLine('Voice is ready: press the microphone and talk.'); }
+    catch (e) { voiceLine(`Voice couldn’t load: ${voiceError || e.message}`); }
+    finally { voicePhase = ''; paintMic(); }
+    return;
+  }
+  if (voiceState !== 'ready') voiceEnsure().catch(() => {});   // from this device, while you talk
+  voicePhase = 'listening'; paintMic();
+  voiceLine('Listening… it stops when you do (or press the microphone).');
+  const rec = voiceRecord({ onLevel: l => $('assistMicBtn')?.style.setProperty('--level', String(Math.round(l * 100) / 100)) });
+  voiceRec = rec;
+  let got;
+  try { got = await rec.done; }
+  catch (e) { voiceRec = null; voicePhase = ''; paintMic(); voiceLine(micErrorText(e)); return; }
+  voiceRec = null;
+  if (got.canceled) { voicePhase = ''; paintMic(); voiceLine(''); return; }
+  if (!got.heard) { voicePhase = ''; paintMic(); voiceLine('I didn’t hear anything. Press the microphone and try again.'); return; }
+  voicePhase = 'writing'; paintMic(); voiceLine('Writing it down…');
+  let text = '';
+  try { text = await voiceTranscribe(got.audio); }
+  catch (e) { voicePhase = ''; paintMic(); voiceLine(`Voice couldn’t load: ${voiceError || e.message}`); return; }
+  voicePhase = ''; paintMic(); voiceLine('');
+  if (!text) { voiceLine('I couldn’t make out the words. Try again, a little closer.'); return; }
+  if (assistBusy) {                                  // a reply still coming: it waits in the box
+    const input = $('assistInput');
+    if (input) input.value = text;
+    voiceLine('Press send when the reply above is in.');
+    return;
+  }
+  assistantSend(text, { spoken: true });
 }
 
 /* ───────────────────────── SETTINGS → ASSISTANT ───────────────────────── */
@@ -248,6 +339,23 @@ export function assistRenderSettings() {
   }
   const remove = $('assistAiRemoveBtn');
   if (remove) remove.hidden = !(aiPrefs.ready || aiPrefs.on);
+  /* voice */
+  const vToggle = $('assistVoiceToggle');
+  if (vToggle) { vToggle.checked = voicePrefs.on; vToggle.disabled = !voiceSupported(); }
+  const vStatus = $('assistVoiceStatusS');
+  if (vStatus) {
+    let s = '';
+    if (!voiceSupported()) s = 'This browser can’t record from a microphone.';
+    else if (!voicePrefs.on) s = voicePrefs.ready ? 'Off. The speech model is still on this device: Remove it below to free the space.' : 'Off. Nothing has been downloaded.';
+    else if (voiceState === 'loading') s = `${voiceLoadingText()}. Keep Focus open.`;
+    else if (voiceState === 'ready') s = `Ready. Runs on this device's ${voiceDevice === 'webgpu' ? 'graphics chip' : 'processor'}.`;
+    else if (voiceState === 'error') s = `It couldn't load here: ${voiceError}. To try again, switch it off and on.`;
+    else s = voicePrefs.ready ? 'On. Press the microphone in the assistant and talk.' : 'On. Downloads when you first press the microphone.';
+    vStatus.textContent = s;
+    vStatus.classList.toggle('error', voicePrefs.on && voiceState === 'error');
+  }
+  const vRemove = $('assistVoiceRemoveBtn');
+  if (vRemove) vRemove.hidden = !(voicePrefs.ready || voicePrefs.on);
 }
 
 /* ───────────────────────── WIRING ───────────────────────── */
@@ -256,8 +364,18 @@ function typingInField(el) {
 }
 export function assistantInit() {
   aiLoadPrefs();
+  voiceLoadPrefs();
   aiOnChange(() => { if (assistOpen) renderAssistant(); assistRenderSettings(); });
+  voiceOnChange(() => {
+    assistRenderSettings();
+    paintMic();
+    if (voiceState === 'loading') voiceLine(voiceLoadingText());
+    else if (voiceState === 'ready' && /Getting voice ready/.test($('assistVoiceLine')?.textContent || '')) voiceLine('Voice is ready: press the microphone and talk.');
+    else if (voiceState === 'error' && !voicePhase) voiceLine(`Voice couldn’t load: ${voiceError}`);
+  });
   if (overlayApp()) return;
+  paintMic();
+  $('assistMicBtn')?.addEventListener('click', assistMicTap);
   $('assistBtn')?.addEventListener('click', assistantToggle);
   $('assistCloseBtn')?.addEventListener('click', assistantClose);
   $('assistScrim')?.addEventListener('click', assistantClose);
@@ -302,6 +420,7 @@ export function assistantInit() {
   window.visualViewport?.addEventListener('resize', assistFitKeyboard);
   window.visualViewport?.addEventListener('scroll', assistFitKeyboard);
   document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && voiceRec) { e.preventDefault(); voiceRec.cancel(); return; }   // (stops listening, keeps the panel)
     if (e.key === 'Escape' && assistOpen && !document.querySelector('.modal-overlay.show')) { e.preventDefault(); assistantClose(); return; }
     if (e.key === '/' && !assistOpen && !e.metaKey && !e.ctrlKey && !e.altKey && !typingInField(e.target)
         && !document.querySelector('.modal-overlay.show')) {
@@ -316,7 +435,12 @@ export function assistantInit() {
     if (b) { aiSetSize(b.dataset.assistSize); assistRenderSettings(); }
   });
   $('assistAiRemoveBtn')?.addEventListener('click', async () => {
-    await aiRemoveDownload();
+    await aiRemoveDownload(voicePrefs.on || voicePrefs.ready);   // (voice runs on the same engine: it stays while voice is in use)
+    assistRenderSettings();
+  });
+  $('assistVoiceToggle')?.addEventListener('change', e => { voiceSetOn(e.target.checked); assistRenderSettings(); });
+  $('assistVoiceRemoveBtn')?.addEventListener('click', async () => {
+    await voiceRemoveDownload(aiPrefs.on || !!aiPrefs.ready);
     assistRenderSettings();
   });
   assistRenderSettings();

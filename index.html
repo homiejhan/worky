@@ -443,8 +443,12 @@
     <button class="assist-x" id="assistCloseBtn" title="Close (Esc)" aria-label="Close the assistant">×</button>
   </header>
   <div class="assist-log" id="assistLog" aria-live="polite"></div>
+  <div class="assist-voice-line" id="assistVoiceLine" aria-live="polite" hidden></div>
   <form class="assist-form" id="assistForm" autocomplete="off">
     <textarea class="assist-input" id="assistInput" rows="1" maxlength="600" placeholder="Tell Focus what to do…" aria-label="Message to the assistant" enterkeyhint="send"></textarea>
+    <button class="assist-mic" id="assistMicBtn" type="button" title="Talk to the assistant" aria-label="Talk to the assistant" aria-pressed="false" hidden>
+      <svg width="17" height="17" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="5.5" y="1.8" width="5" height="8.2" rx="2.5" stroke="currentColor" stroke-width="1.5"/><path d="M3.2 7.6a4.8 4.8 0 0 0 9.6 0M8 12.4v2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+    </button>
     <button class="assist-send" id="assistSendBtn" type="submit" aria-label="Send">
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 13V3.5M3.8 7.6L8 3.4l4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
@@ -514,6 +518,18 @@
         <div class="theme-bg-status assist-ai-status" id="assistAiStatus"></div>
         <div class="theme-bg-actions">
           <button class="modal-file-btn" id="assistAiRemoveBtn" hidden>Remove the download</button>
+        </div>
+        <div class="settings-view-row">
+          <span class="settings-view-name">Voice on this device</span>
+          <label class="gcal-toggle">
+            <input type="checkbox" id="assistVoiceToggle">
+            <span class="gcal-toggle-track"></span>
+          </label>
+        </div>
+        <div class="modal-sub">Talk to the assistant: press the microphone beside the box and say what to do. It stops listening when you do, writes it down and sends it. A small speech model (Moonshine, English, about 0.1 GB) downloads once and runs on this device, so your voice never leaves it, and nothing is recorded when you're not talking to it.</div>
+        <div class="theme-bg-status assist-ai-status" id="assistVoiceStatusS"></div>
+        <div class="theme-bg-actions">
+          <button class="modal-file-btn" id="assistVoiceRemoveBtn" hidden>Remove the voice download</button>
         </div>
         <a class="settings-help-link" href="help/#assistant" target="_blank" rel="noopener">How the assistant works</a>
       </section>

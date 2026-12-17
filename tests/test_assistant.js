@@ -357,6 +357,111 @@ const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
   ok(/transformers@\d+\.\d+\.\d+\//.test(w.eval('AI_LIB_URL')), 'a pinned Transformers.js version');
 
   eq(errors.length, 0, 'no uncaught errors');
+
+  console.log('\n── 11. Voice (a stand-in microphone and speech model) ──');
+  {
+    const deletedV = [];
+    const kept = new Map([
+      ['https://huggingface.co/onnx-community/moonshine-base-ONNX/resolve/main/onnx/encoder_model.onnx', 1],
+      ['https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/main/onnx/decoder_model_merged_q4.onnx', 1],
+      ['https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js', 1],
+    ]);
+    const V = await loadApp({ storage: BOOT, before: x => {
+      x.HTMLElement.prototype.scrollIntoView = function () {};
+      Object.defineProperty(x.navigator, 'mediaDevices', { value: { getUserMedia: async () => { throw new Error('(a stand-in records instead)'); } }, configurable: true });
+      x.AudioContext = function () {};
+      x.caches = {
+        delete: async k => { deletedV.push(k); return true; },
+        open: async () => ({ keys: async () => [...kept.keys()].map(url => ({ url })), delete: async r => kept.delete(r.url) }),
+      };
+    } });
+    const vw = V.w, vd = V.d;
+    vw.eval('isMobileLayout = () => false');
+    vw.eval(`todoLists = [{ id: nextTodoId(), title: 'Groceries', color: '#22C55E', isDefault: false, tasks: [] }]; renderTodos(); saveToLocal();`);
+    const vGroceries = () => vw.eval(`todoLists.find(l => l.title === 'Groceries').tasks.map(t => t.text).join(',')`);
+    const line = () => text(vd.getElementById('assistVoiceLine'));
+    const mic = vd.getElementById('assistMicBtn');
+    ok(mic && !mic.hidden, 'a microphone beside the box, where the browser can record');
+    vw.assistantOpen();
+    mic.click();
+    const offer = [...vd.querySelectorAll('#assistLog .assist-msg.bot')].pop();
+    ok(/downloads a small speech model once \(about 0\.1 GB\)/.test(text(offer)) && /never leaves/.test(text(offer)), 'voice off: the first press says what turning it on means');
+
+    let heard = 'add milk to groceries';
+    const lengths = [];
+    vw.voiceLoader = async onProgress => {
+      onProgress({ loaded: 50e6, total: 100e6 });
+      return { device: 'webgpu', transcribe: async a => { lengths.push(a.length); return heard; }, dispose: async () => {} };
+    };
+    const recording = (result, extra = {}) => () => { const c = { stop() {}, cancel() {}, ...extra }; c.done = Promise.resolve(result); return c; };
+    vw.voiceRecorder = recording({ audio: new Float32Array(32000), heard: true });
+    offer.querySelector('[data-assist-choice]').click();
+    await until(() => vw.eval('voiceState') === 'ready');
+    ok(JSON.parse(vw.localStorage.getItem('focus-assistant-voice')).on, '“Turn on voice” turns it on, for this device');
+    ok(/Voice is ready/.test(line()), 'the line over the box says when it’s ready');
+
+    mic.click();
+    await until(() => vGroceries().includes('milk'));
+    eq(vGroceries(), 'milk', 'what you say is done, like a typed message');
+    eq(lengths[0], 32000, 'the model is given the recording (16 kHz)');
+    const mine = [...vd.querySelectorAll('#assistLog .assist-msg.me')].pop();
+    ok(mine && mine.querySelector('.assist-spoken') && /add milk to groceries/.test(text(mine)), 'your message shows what was heard, with a small microphone');
+    await until(() => !vw.eval('assistBusy'));
+
+    vw.voiceRecorder = recording({ audio: new Float32Array(0), heard: false });
+    mic.click();
+    await until(() => /didn’t hear anything/.test(line()));
+    ok(/didn’t hear anything/.test(line()), 'nothing said: says so');
+    vw.voiceRecorder = () => ({ stop() {}, cancel() {}, done: Promise.reject(Object.assign(new Error('denied'), { name: 'NotAllowedError' })) });
+    mic.click();
+    await until(() => /isn’t allowed to use the microphone/.test(line()));
+    ok(/isn’t allowed to use the microphone/.test(line()), 'the microphone not allowed: says how to allow it');
+    heard = '';
+    vw.voiceRecorder = recording({ audio: new Float32Array(16000), heard: true });
+    mic.click();
+    await until(() => /couldn’t make out the words/.test(line()));
+    ok(/couldn’t make out the words/.test(line()), 'words it couldn’t make out: says so, and sends nothing');
+
+    heard = 'add eggs to groceries';
+    let finish, stopped = false, canceled = false;
+    const live = () => {
+      const c = { stop() { stopped = true; finish({ audio: new Float32Array(24000), heard: true }); }, cancel() { canceled = true; finish({ audio: new Float32Array(0), heard: false, canceled: true }); } };
+      c.done = new Promise(r => { finish = r; });
+      return c;
+    };
+    vw.voiceRecorder = live;
+    mic.click();
+    await sleep(20);
+    ok(mic.classList.contains('listening') && mic.getAttribute('aria-pressed') === 'true', 'listening: the microphone turns red');
+    ok(/Listening/.test(line()), 'and the line says it’s listening');
+    mic.click();
+    await until(() => vGroceries().includes('eggs'));
+    ok(stopped && vGroceries() === 'milk,eggs', 'pressing it again stops, and what was said is done');
+    await until(() => !vw.eval('assistBusy'));
+    vw.voiceRecorder = live;
+    mic.click();
+    await sleep(20);
+    vd.dispatchEvent(new vw.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await sleep(30);
+    ok(canceled && !vd.getElementById('assistPanel').hidden && !mic.classList.contains('listening'), 'Esc stops listening and throws it away; the panel stays');
+    eq(vGroceries(), 'milk,eggs', 'nothing sent');
+
+    vw.openSettings('assistant');
+    ok(vd.getElementById('assistVoiceToggle').checked, 'Settings → Assistant has voice on');
+    ok(/Ready\. Runs on this device's graphics chip/.test(text(vd.getElementById('assistVoiceStatusS'))), 'ready, on the graphics chip');
+    vw.eval('aiPrefs.on = true');                          // Local AI in use too: its engine must stay
+    vd.getElementById('assistVoiceRemoveBtn').click();
+    await until(() => !vw.eval('voicePrefs.on'));
+    await sleep(20);
+    ok(!kept.has('https://huggingface.co/onnx-community/moonshine-base-ONNX/resolve/main/onnx/encoder_model.onnx'), 'Remove the voice download deletes the speech model');
+    ok(kept.size === 2 && !deletedV.length, 'and leaves the Local AI model and the engine alone');
+    ok(!vd.getElementById('assistVoiceToggle').checked && /Nothing has been downloaded/.test(text(vd.getElementById('assistVoiceStatusS'))), 'voice is off again');
+
+    const r = await vw.voiceResample(new Float32Array(48000).fill(0.5), 48000);
+    ok(r.length === 16000 && Math.abs(r[8000] - 0.5) < 1e-6, 'a 48 kHz recording comes down to 16 kHz (the way without Web Audio)');
+    eq(V.errors.length, 0, 'no uncaught errors');
+  }
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
