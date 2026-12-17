@@ -14,8 +14,8 @@ import {
   aiSetOn, aiSetSize, aiState, aiActions,
 } from './assistai.js';
 import {
-  VOICE_MODEL, voiceDevice, voiceEnsure, voiceError, voiceLoadPrefs, voiceOnChange, voicePrefs, voiceProgress,
-  voiceRecord, voiceRemoveDownload, voiceSetOn, voiceState, voiceSupported, voiceTranscribe,
+  VOICE_MODELS, voiceDevice, voiceEnsure, voiceError, voiceLoadPrefs, voiceOnChange, voicePrefs, voiceProgress,
+  voiceRecord, voiceRemoveDownload, voiceSetOn, voiceSetSize, voiceState, voiceSupported, voiceTranscribe,
 } from './assistvoice.js';
 import { overlayApp } from './overlay.js';
 import { openSettings } from './settings.js';
@@ -269,7 +269,7 @@ function micErrorText(e) {
 function offerVoice() {
   const m = botMsg({});
   fill(m, {
-    lines: [{ kind: 'info', text: `To talk to me, Focus downloads a small speech model once (${VOICE_MODEL.size}) and runs it on this device, so your voice never leaves it.` }],
+    lines: [{ kind: 'info', text: `To talk to me, Focus downloads a small speech model once (${VOICE_MODELS[voicePrefs.size].size}) and runs it on this device, so your voice never leaves it. Settings → Assistant has a more accurate one too.` }],
     undo: [], choices: [{ label: 'Turn on voice', actions: [{ do: 'voice_on' }] }], confirm: null,
   }, '');
   renderAssistant();
@@ -281,7 +281,7 @@ export async function assistMicTap() {
   if (voicePhase) return;                            // (still writing the last one down)
   if (!voiceSupported()) { voiceLine('This browser can’t record from a microphone.'); return; }
   if (!voicePrefs.on) { offerVoice(); return; }
-  if (!voicePrefs.ready && voiceState !== 'ready') { // the first download: once it's in, press again
+  if (voicePrefs.ready !== voicePrefs.size && voiceState !== 'ready') {   // the first download: once it's in, press again
     voicePhase = 'loading'; paintMic(); voiceLine(voiceLoadingText());
     try { await voiceEnsure(); voiceLine('Voice is ready: press the microphone and talk.'); }
     catch (e) { voiceLine(`Voice couldn’t load: ${voiceError || e.message}`); }
@@ -345,15 +345,23 @@ export function assistRenderSettings() {
   /* voice */
   const vToggle = $('assistVoiceToggle');
   if (vToggle) { vToggle.checked = voicePrefs.on; vToggle.disabled = !voiceSupported(); }
+  const vSizes = $('assistVoiceSizes');
+  if (vSizes) {
+    vSizes.innerHTML = Object.entries(VOICE_MODELS).map(([key, m]) => `
+      <button class="assist-size ${voicePrefs.size === key ? 'active' : ''}" data-voice-size="${key}" aria-pressed="${voicePrefs.size === key}">
+        <span class="assist-size-name">${m.label} <span class="assist-size-gb">${m.size}</span></span>
+        <span class="assist-size-note">${m.note}</span>
+      </button>`).join('');
+  }
   const vStatus = $('assistVoiceStatusS');
   if (vStatus) {
     let s = '';
     if (!voiceSupported()) s = 'This browser can’t record from a microphone.';
     else if (!voicePrefs.on) s = voicePrefs.ready ? 'Off. The speech model is still on this device: Remove it below to free the space.' : 'Off. Nothing has been downloaded.';
+    else if (voiceState === 'ready') s = `Ready: ${VOICE_MODELS[voicePrefs.size].label}. Runs on this device's ${voiceDevice === 'webgpu' ? 'graphics chip' : 'processor'}.`;
     else if (voiceState === 'loading') s = `${voiceLoadingText()}. Keep Focus open.`;
-    else if (voiceState === 'ready') s = `Ready. Runs on this device's ${voiceDevice === 'webgpu' ? 'graphics chip' : 'processor'}.`;
     else if (voiceState === 'error') s = `It couldn't load here: ${voiceError}. To try again, switch it off and on.`;
-    else s = voicePrefs.ready ? 'On. Press the microphone in the assistant and talk.' : 'On. Downloads when you first press the microphone.';
+    else s = voicePrefs.ready === voicePrefs.size ? 'On. Press the microphone in the assistant and talk.' : 'On. Downloads when you first press the microphone.';
     vStatus.textContent = s;
     vStatus.classList.toggle('error', voicePrefs.on && voiceState === 'error');
   }
@@ -442,6 +450,10 @@ export function assistantInit() {
     assistRenderSettings();
   });
   $('assistVoiceToggle')?.addEventListener('change', e => { voiceSetOn(e.target.checked); assistRenderSettings(); });
+  $('assistVoiceSizes')?.addEventListener('click', e => {
+    const b = e.target.closest('[data-voice-size]');
+    if (b) { voiceSetSize(b.dataset.voiceSize); assistRenderSettings(); }
+  });
   $('assistVoiceRemoveBtn')?.addEventListener('click', async () => {
     await voiceRemoveDownload(aiPrefs.on || !!aiPrefs.ready);
     assistRenderSettings();
