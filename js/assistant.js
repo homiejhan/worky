@@ -8,6 +8,7 @@
 import { $, escAttr, isMobileLayout } from './util.js';
 import { assistContext, runActions } from './assistdo.js';
 import { findDay, quickParse } from './assistparse.js';
+import { heardClean } from './assistheard.js';
 import {
   AI_MODELS, aiDevice, aiEnsure, aiError, aiLoadPrefs, aiOnChange, aiPrefs, aiProgress, aiRemoveDownload,
   aiSetOn, aiSetSize, aiState, aiActions,
@@ -84,7 +85,7 @@ function linesHtml(m) {
   return m.lines.map(l => `<div class="assist-line ${l.kind}">${KIND_ICON[l.kind] ? `<span class="assist-ico">${KIND_ICON[l.kind]}</span>` : ''}<span>${escAttr(l.text).replace(/\n/g, '<br>')}</span></div>`).join('');
 }
 function msgHtml(m) {
-  if (m.who === 'me') return `<div class="assist-msg me">${m.spoken ? `<span class="assist-spoken" title="Said into the microphone">${MIC_SVG}</span>` : ''}${escAttr(m.text)}</div>`;
+  if (m.who === 'me') return `<div class="assist-msg me"${m.heard && m.heard !== m.text ? ` title="Heard: ${escAttr(m.heard)}"` : ''}>${m.spoken ? `<span class="assist-spoken" title="Said into the microphone">${MIC_SVG}</span>` : ''}${escAttr(m.text)}</div>`;
   if (m.pending) return `<div class="assist-msg bot pending"><span class="assist-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>${escAttr(m.pending)}</span></div>`;
   const undo = m.undo && m.undo.length
     ? `<div class="assist-acts">${m.undone ? '<span class="assist-undone">Undone</span>' : `<button class="assist-chip" data-assist-undo="${m.id}">Undo</button>`}</div>` : '';
@@ -148,8 +149,8 @@ function pendingText() {
 function mb(n) { return n >= 1e9 ? `${(n / 1e9).toFixed(2)} GB` : `${Math.round(n / 1e6)} MB`; }
 
 /* What a message asks for: { actions, src } or null. */
-async function interpret(text, m) {
-  const ctx = assistContext();
+async function interpret(text, m, spoken) {
+  const ctx = { ...assistContext(), spoken };
   const quick = quickParse(text, ctx);
   if (quick && (quick.multi || !(aiPrefs.on && looksComplex(text)))) return { actions: quick.actions, src: 'quick' };
   if (aiPrefs.on && aiState !== 'error') {           // (after a failed load: until it's switched off and on again)
@@ -205,16 +206,17 @@ async function runFor(m, actions, src) {
   if (res.close && isMobileLayout()) assistantClose();
 }
 
-/* Sends a message: the reply comes in below it. spoken: it was said, not typed. */
-export async function assistantSend(raw, { spoken = false } = {}) {
+/* Sends a message: the reply comes in below it. spoken: it was said, not typed
+ * (heard: the words as the speech model wrote them, before assistheard.js). */
+export async function assistantSend(raw, { spoken = false, heard = '' } = {}) {
   const text = String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, 600);
   if (!text || assistBusy) return;
   assistBusy = true;
-  assistLog.push({ id: assistMsgId++, who: 'me', text, spoken });
+  assistLog.push({ id: assistMsgId++, who: 'me', text, spoken, heard });
   const m = botMsg({ pending: 'Thinking…' });
   renderAssistant();
   try {
-    const got = await interpret(text, m);
+    const got = await interpret(text, m, spoken);
     if (!got) fill(m, notUnderstood(text), '');
     else await runFor(m, got.actions, got.src);
   } catch (e) {
@@ -298,10 +300,11 @@ export async function assistMicTap() {
   if (got.canceled) { voicePhase = ''; paintMic(); voiceLine(''); return; }
   if (!got.heard) { voicePhase = ''; paintMic(); voiceLine('I didn’t hear anything. Press the microphone and try again.'); return; }
   voicePhase = 'writing'; paintMic(); voiceLine('Writing it down…');
-  let text = '';
-  try { text = await voiceTranscribe(got.audio); }
+  let heard = '';
+  try { heard = await voiceTranscribe(got.audio); }
   catch (e) { voicePhase = ''; paintMic(); voiceLine(`Voice couldn’t load: ${voiceError || e.message}`); return; }
   voicePhase = ''; paintMic(); voiceLine('');
+  const text = heardClean(heard);                    // number words as digits, misheard command words put right
   if (!text) { voiceLine('I couldn’t make out the words. Try again, a little closer.'); return; }
   if (assistBusy) {                                  // a reply still coming: it waits in the box
     const input = $('assistInput');
@@ -309,7 +312,7 @@ export async function assistMicTap() {
     voiceLine('Press send when the reply above is in.');
     return;
   }
-  assistantSend(text, { spoken: true });
+  assistantSend(text, { spoken: true, heard });
 }
 
 /* ───────────────────────── SETTINGS → ASSISTANT ───────────────────────── */

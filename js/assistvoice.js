@@ -136,10 +136,21 @@ export async function voiceRemoveDownload(keepEngine = false) {
   await aiCacheForget([VOICE_MODEL.id], !keepEngine);
   voiceEmit();
 }
+/* Quiet speech brought up to a steady level (at most 20 times louder): speech
+ * models hear a far-off or soft voice better that way. */
+export function voiceLevel(audio) {
+  let peak = 0;
+  for (let i = 0; i < audio.length; i++) { const v = Math.abs(audio[i]); if (v > peak) peak = v; }
+  if (peak < 1e-4 || peak >= 0.5) return audio;
+  const gain = Math.min(20, 0.9 / peak);
+  const out = new Float32Array(audio.length);
+  for (let i = 0; i < audio.length; i++) out[i] = audio[i] * gain;
+  return out;
+}
 /* What was said, written down ('' for nothing). */
 export async function voiceTranscribe(audio) {
   const engine = await voiceEnsure();
-  const text = await engine.transcribe(audio);
+  const text = await engine.transcribe(voiceLevel(audio));
   voiceTouch();
   return text;
 }

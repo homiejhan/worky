@@ -1,0 +1,113 @@
+/* assistheard.js — What the microphone heard, tidied before the assistant reads it
+ * (assistant.js, for spoken messages only). Speech models write numbers as words
+ * and mishear short command words, and the quick commands (assistparse.js) want
+ * "$12", "3 to 4", "30 min" and "add". So: filler and a "hey Focus" go, number
+ * words become digits (money, times and dates too), and the usual mishearings at
+ * the start are put right ("at milk to groceries", "check of laundry"). Names are
+ * left alone: assistparse.js matches them forgivingly. Pure: no DOM, no state. */
+
+const SMALL = {
+  zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11,
+  twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
+};
+const TENS = { twenty: 20, thirty: 30, forty: 40, fourty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+const ORDINAL = {
+  first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10,
+  eleventh: 11, twelfth: 12, thirteenth: 13, fourteenth: 14, fifteenth: 15, sixteenth: 16, seventeenth: 17,
+  eighteenth: 18, nineteenth: 19, twentieth: 20, thirtieth: 30,
+};
+const MONTHS = /^(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep(t|tember)?|oct(ober)?|nov(ember)?|dec(ember)?)$/i;
+function suffix(n) {
+  const t = n % 100;
+  if (t >= 11 && t <= 13) return 'th';
+  return ['th', 'st', 'nd', 'rd'][n % 10] || 'th';
+}
+
+/* "twenty five" → 25, "one hundred and twenty" → 120, "the twenty first" → "the 21st"
+ * (an ordinal only where it's a date: after "the" or a month, or before "of"). */
+export function numberWords(text) {
+  const src = String(text || '').replace(/\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)-(?=[a-z])/gi, '$1 ');
+  const parts = src.split(/(\s+)/);                 // words, with the spaces between them kept
+  const word = i => (parts[i] || '').toLowerCase().replace(/[^a-z]/g, '');
+  const out = [];
+  for (let i = 0; i < parts.length; i++) {
+    const w = word(i);
+    const isStart = SMALL[w] !== undefined || TENS[w] !== undefined || (ORDINAL[w] !== undefined && dateSpot(i));
+    if (!isStart || /\s/.test(parts[i])) { out.push(parts[i]); continue; }
+    let value = 0, j = i, last = i, ord = false;
+    while (j < parts.length) {
+      const x = word(j);
+      if (SMALL[x] !== undefined && (value === 0 || (value >= 20 && value % 10 === 0 && value % 100 !== 0) || (value >= 100 && value % 100 === 0))) {
+        value += SMALL[x]; last = j;
+      } else if (TENS[x] !== undefined && (value === 0 || (value >= 100 && value % 100 === 0))) {
+        value += TENS[x]; last = j;
+      } else if (x === 'hundred' && value >= 1 && value <= 9) {
+        value *= 100; last = j;
+      } else if (ORDINAL[x] !== undefined && (value === 0 || (value >= 20 && value % 10 === 0)) && dateSpot(i)) {
+        value += ORDINAL[x]; last = j; ord = true; break;
+      } else if (x === 'and' && value >= 100 && value % 100 === 0 && (SMALL[word(j + 2)] !== undefined || TENS[word(j + 2)] !== undefined)) {
+        // "one hundred and twenty": keep going
+      } else break;
+      if (ord) break;
+      j += 2;                                       // (over the space)
+    }
+    const trail = (parts[last].match(/[^a-z]+$/i) || [''])[0];   // a comma or full stop after the number stays
+    out.push(ord ? `${value}${suffix(value)}${trail}` : `${value}${trail}`);
+    i = last;
+  }
+  return out.join('');
+
+  function dateSpot(i) {
+    const before = (parts[i - 2] || '').toLowerCase().replace(/[^a-z]/g, '');
+    const after = (parts[i + 2] || '').toLowerCase().replace(/[^a-z]/g, '');
+    let k = i, w = word(i);                          // "twenty first": the ordinal is the last word
+    while (TENS[w] !== undefined && ORDINAL[word(k + 2)] !== undefined) { k += 2; w = word(k); }
+    const afterOrd = (parts[k + 2] || '').toLowerCase().replace(/[^a-z]/g, '');
+    return before === 'the' || MONTHS.test(before) || afterOrd === 'of' || after === 'of';
+  }
+}
+
+/* Digits read back into the shapes the commands know: money, times, ranges. */
+function shapes(text) {
+  return text
+    .replace(/\b(\d+)\s*dollars?\s*(?:and\s+)?(\d{1,2})\s*cents?\b/gi, (m, d, c) => `$${d}.${c.padStart(2, '0')}`)
+    .replace(/\b(\d+)\s*dollars?\s+(\d{2})\b/gi, (m, d, c) => `$${d}.${c}`)
+    .replace(/\b(\d+)\s*(?:dollars?|bucks|usd)\b/gi, '$$$1')
+    .replace(/\ba\s+(?:dollar|buck)\b/gi, '$$1')
+    .replace(/\b(\d{1,2})\s*cents?\b/gi, (m, c) => `$0.${c.padStart(2, '0')}`)
+    .replace(/\b(\d{1,2})\s*o['’]?\s?clock\b/gi, '$1')
+    .replace(/\b([ap])\.?\s?m\.?(?=\s|$|[,.?!])/gi, (m, x) => `${x.toLowerCase()}m`)
+    .replace(/\b(1[0-2]|[1-9])\s+(?:oh|o|zero)\s+([1-9])\b/gi, '$1:0$2')                 // "3 oh 5" → 3:05
+    .replace(/\b(1[0-2]|[1-9])\s+([1-5]\d)(?=\s*(?:am|pm)\b)/gi, '$1:$2')                 // "3 30 pm" → 3:30 pm
+    .replace(/\b(at|from|until|till|to|by|and)\s+(1[0-2]|[1-9])\s+([1-5]\d)\b/gi, '$1 $2:$3');   // "at 9 15" → at 9:15
+}
+
+/* The usual mishearings at the start of a command, and filler. */
+function commandWords(text) {
+  let s = text.trim();
+  for (let k = 0; k < 3; k++) {
+    s = s.replace(/^(?:um+|uh+|er+|erm|hmm+|so|okay|ok|hey|hi|well|alright|all right|right)[,.!]?\s+/i, '')
+      .replace(/^(?:hey\s+|ok\s+|okay\s+)?focus[,.!]?\s+/i, '');
+  }
+  s = s.replace(/[\s,]+(?:please|thanks|thank you)[.!]?$/i, '');
+  if (/^(at|ad|and|odd|had|at a)\s+(?![\d$])\S/i.test(s) && /\s(to|on|in|into|onto)\s/i.test(s)) s = s.replace(/^(at a|at|ad|and|odd|had)\s+/i, 'add ');
+  s = s.replace(/^(check|chick|tick|cross)\s+of\b/i, (m, w) => `${w.toLowerCase() === 'chick' ? 'check' : w} off`)
+    .replace(/^(?:on|un|an)\s?check\b/i, 'uncheck')
+    .replace(/^paws\b/i, 'pause')
+    .replace(/^re\s+set\b/i, 'reset')
+    .replace(/^remind me too\b/i, 'remind me to')
+    .replace(/^(pause|stop)\s+old\s+(timers?)\b/i, '$1 all $2')
+    .replace(/^(add|put)(\s+\S.*?)\s+(?:two|too)\s+(?=(?:my\s+|the\s+)?[a-z]+(?:\s+list)?[.!]?$)/i, '$1$2 to ');
+  return s;
+}
+
+/* A transcript made ready for the quick commands ('' when there's nothing in it). */
+export function heardClean(text) {
+  let s = String(text || '')
+    .replace(/\[[^\]]*\]|\((?:music|laughs?|laughter|applause|inaudible|silence|blank_audio|noise|coughs?)\)/gi, ' ')
+    .replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ').trim();
+  if (!/[a-z0-9]/i.test(s)) return '';
+  s = commandWords(s);
+  s = shapes(numberWords(s));
+  return s.replace(/\s+/g, ' ').replace(/\s+([,.!?])/g, '$1').trim();
+}

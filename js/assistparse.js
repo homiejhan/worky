@@ -242,12 +242,54 @@ export function findMoney(text) {
 
 /* ───────────────────────── NAMES ───────────────────────── */
 const STOP = new Set(['the', 'a', 'an', 'my', 'list', 'lists', 'task', 'tasks', 'timer', 'timers', 'to', 'of', 'for', 'on', 'in', 'item', 'todo', 'routine', 'please']);
-function stem(w) { return w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w; }
+function stem(w) {
+  if (w.length > 4 && w.endsWith('ies')) return w.slice(0, -3) + 'y';     // groceries → grocery
+  return w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w;
+}
+/* How words sound, roughly: consonants by sound, vowels gone but the first. Two
+ * words with the same key ("study"/"steady", "gym"/"jim") are near enough for a
+ * name heard by the microphone. */
+export function soundKey(word) {
+  let w = String(word || '').toLowerCase().replace(/[^a-z]/g, '');
+  if (!w) return '';
+  w = w.replace(/^kn|^gn|^pn|^wr/, m => m[1]).replace(/^x/, 's').replace(/ph/g, 'f').replace(/gh(?=[^aeiou]|$)/g, '')
+    .replace(/dg(?=[eiy])/g, 'j').replace(/tch/g, 'ch').replace(/sch/g, 'sk').replace(/ck/g, 'k').replace(/q/g, 'k')
+    .replace(/c(?=[eiy])/g, 's').replace(/c/g, 'k').replace(/g(?=[eiy])/g, 'j').replace(/x/g, 'ks').replace(/z/g, 's')
+    .replace(/sh|ch/g, 'x').replace(/th/g, '0').replace(/v/g, 'f').replace(/wh/g, 'w').replace(/d/g, 't').replace(/b/g, 'p');
+  const first = w[0];
+  const rest = w.slice(1).replace(/[aeiouyhw]/g, '');
+  return (first + rest).replace(/(.)\1+/g, '$1');
+}
+/* Edit distance as a likeness, 0–1. */
+function likeness(a, b) {
+  if (a === b) return 1;
+  const m = a.length, n = b.length;
+  if (!m || !n) return 0;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return 1 - prev[n] / Math.max(m, n);
+}
+/* A word typed or heard (a) against a word of a name (b): 1 the same, or the
+ * start of it ("prod" for "productivity"), or it with an ending ("gyms"); 0.85 a
+ * slip of the keys or of the ear ("grocerys", "steady" for "study"); 0 not it
+ * ("cardio" isn't "car"). */
+function wordFit(a, b) {
+  if (a === b || (a.length >= 3 && b.startsWith(a)) || (b.length >= 3 && a.startsWith(b) && a.length - b.length <= 2)) return 1;
+  if (a.length >= 4 && b.length >= 4 && (likeness(a, b) >= 0.75 || soundKey(a) === soundKey(b))) return 0.85;
+  if (a.length >= 3 && b.length >= 3 && /^[a-z]+$/.test(a + b) && soundKey(a).length >= 2 && soundKey(a) === soundKey(b)) return 0.8;   // "jim" heard for "gym"
+  return 0;
+}
 export function nameTokens(s) {
   return String(s || '').toLowerCase().replace(/['’]/g, '').split(/[^a-z0-9]+/).filter(w => w && !STOP.has(w)).map(stem);
 }
 /* How well a name matches what someone typed, 0–1. Words in common (a word's start
- * counts: "gym" matches "Gym/Recovery"), most of all the typed ones. */
+ * counts: "gym" matches "Gym/Recovery", and so, for a little less, does a word
+ * one slip away: "grocerys", or "steady" heard for "study"), most of all the
+ * typed ones. */
 export function matchScore(query, name) {
   const q = nameTokens(query), n = nameTokens(name);
   if (!q.length || !n.length) {
@@ -256,13 +298,14 @@ export function matchScore(query, name) {
   }
   const qs = q.join(' '), ns = n.join(' ');
   if (qs === ns) return 1;
-  const hit = (a, list) => list.some(b => b === a || (a.length >= 3 && b.startsWith(a)) || (b.length >= 3 && a.startsWith(b)));
-  const qHit = q.filter(t => hit(t, n)).length / q.length;
-  const nHit = n.filter(t => hit(t, q)).length / n.length;
+  const qHit = q.reduce((sum, a) => sum + Math.max(0, ...n.map(b => wordFit(a, b))), 0) / q.length;
+  const nHit = n.reduce((sum, b) => sum + Math.max(0, ...q.map(a => wordFit(a, b))), 0) / n.length;
   let s = 0.65 * qHit + 0.35 * nHit;
   if (qHit === 1 && (ns.includes(qs) || qs.includes(ns))) {
     s = Math.max(s, 0.75 + 0.2 * Math.min(qs.length, ns.length) / Math.max(qs.length, ns.length));
   }
+  const qj = q.join(''), nj = n.join('');               // a word heard as two: "lawn dry" for "laundry"
+  if (qj.length >= 5 && nj.length >= 5 && (soundKey(qj) === soundKey(nj) || likeness(qj, nj) >= 0.8)) s = Math.max(s, 0.8);
   return Math.min(0.99, s);
 }
 export const MATCH_MIN = 0.6;

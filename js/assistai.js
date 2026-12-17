@@ -253,7 +253,8 @@ export function aiPrompt(message, ctx) {
   const now = ctx.now || new Date();
   const custom = (ctx.lists || []).filter(l => !l.daily).map(l => l.title);
   const daily = (ctx.lists || []).filter(l => l.daily).map(l => l.title);
-  const system = `${AI_RULES}\n\nNow: ${nowLine(now)}.\nLists: ${custom.join(', ') || 'none'}.\nDaily lists (routines): ${daily.join(', ') || 'none'}.\nTimers: ${(ctx.timers || []).join(', ') || 'none'}.`;
+  const spoken = ctx.spoken ? '\nThis message was spoken and written down by speech recognition, so a word may be misheard: read a name as the closest of the Lists, Daily lists and Timers above, and a number as the user most likely meant it.' : '';
+  const system = `${AI_RULES}\n\nNow: ${nowLine(now)}.\nLists: ${custom.join(', ') || 'none'}.\nDaily lists (routines): ${daily.join(', ') || 'none'}.\nTimers: ${(ctx.timers || []).join(', ') || 'none'}.${spoken}`;
   let p = turn('system', system);
   AI_EXAMPLES.forEach(([u, a]) => { p += turn('user', u) + `<|im_start|>assistant\n${NO_THINK}${JSON.stringify(a)}<|im_end|>\n`; });
   return p + turn('user', String(message).slice(0, 600)) + `<|im_start|>assistant\n${NO_THINK}`;
