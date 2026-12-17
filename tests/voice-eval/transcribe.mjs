@@ -1,0 +1,85 @@
+/* Runs one speech model over every clip, the way js/assistvoice.js does: 16 kHz
+ * mono, 0.3 s of quiet after (at least 1 s), the level raise (voiceLevel) unless
+ * --no-level, then pipeline(...)(audio, { max_new_tokens }) for the seq2seq models.
+ *   NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt \
+ *     node transcribe.mjs <model key> <clips dir> <out dir> [--no-level] [--only=cond,cond]
+ * The clips dir holds manifest.json ([{ id, voice, cond, ref, file }]) and each
+ * clip as raw little-endian Float32 at 16 kHz. Writes <out>/<key>[-nolevel].json. */
+import fs from 'fs';
+import path from 'path';
+import { env, pipeline } from '@huggingface/transformers';
+import { appPad, voiceLevel } from './common.mjs';
+
+export const MODELS = {
+  'moonshine-base-wasm':   { repo: 'onnx-community/moonshine-base-ONNX', dtype: { encoder_model: 'fp32', decoder_model_merged: 'q8' }, seq2seq: true },
+  'moonshine-base-webgpu': { repo: 'onnx-community/moonshine-base-ONNX', dtype: { encoder_model: 'fp32', decoder_model_merged: 'q4' }, seq2seq: true },
+  'moonshine-tiny':        { repo: 'onnx-community/moonshine-tiny-ONNX', dtype: { encoder_model: 'fp32', decoder_model_merged: 'q8' }, seq2seq: true },
+  'whisper-tiny.en':       { repo: 'onnx-community/whisper-tiny.en', dtype: { encoder_model: 'fp32', decoder_model_merged: 'q8' }, seq2seq: true },
+  'whisper-base.en':       { repo: 'onnx-community/whisper-base.en', dtype: { encoder_model: 'fp32', decoder_model_merged: 'q8' }, seq2seq: true },
+  'whisper-base.en-q4':    { repo: 'onnx-community/whisper-base.en', dtype: { encoder_model: 'fp32', decoder_model_merged: 'q4' }, seq2seq: true },
+  'whisper-small.en':      { repo: 'onnx-community/whisper-small.en', dtype: { encoder_model: 'fp32', decoder_model_merged: 'q8' }, seq2seq: true },
+  'whisper-small.en-q8':   { repo: 'onnx-community/whisper-small.en', dtype: { encoder_model: 'q8', decoder_model_merged: 'q8' }, seq2seq: true },
+  'distil-small.en':       { repo: 'onnx-community/distil-small.en', dtype: { encoder_model: 'fp32', decoder_model_merged: 'q8' }, seq2seq: true },
+  'parakeet-ctc-0.6b':     { repo: 'onnx-community/parakeet-ctc-0.6b-ONNX', dtype: 'q8', seq2seq: false },
+};
+
+function dirBytes(d) {
+  let n = 0;
+  if (!fs.existsSync(d)) return 0;
+  for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+    const p = path.join(d, e.name);
+    n += e.isDirectory() ? dirBytes(p) : fs.statSync(p).size;
+  }
+  return n;
+}
+
+async function main() {
+  const [key, clipsDir, outDir, ...flags] = process.argv.slice(2);
+  const spec = MODELS[key];
+  if (!spec) throw new Error('unknown model ' + key);
+  const level = !flags.includes('--no-level');
+  const only = (flags.find(f => f.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean);
+  const cacheRoot = process.env.EVAL_CACHE || path.join(outDir, '..', 'hf-cache');
+  env.cacheDir = path.join(cacheRoot, key);          // one cache per config: its size is what this config downloads
+  env.allowLocalModels = false;
+  const out = { key, repo: spec.repo, dtype: spec.dtype, level, device: 'cpu (onnxruntime-node)', clips: {} };
+  const t0 = Date.now();
+  let asr;
+  try {
+    asr = await pipeline('automatic-speech-recognition', spec.repo, { dtype: spec.dtype, device: 'cpu' });
+    await asr(new Float32Array(16000), spec.seq2seq ? { max_new_tokens: 16 } : {});   // warm-up, as the app does
+  } catch (e) {
+    out.loadError = String(e && e.stack || e);
+    fs.mkdirSync(outDir, { recursive: true });
+    fs.writeFileSync(path.join(outDir, `${key}${level ? '' : '-nolevel'}.json`), JSON.stringify(out, null, 1));
+    console.error('LOAD ERROR', key, out.loadError);
+    process.exit(1);
+  }
+  out.loadSecs = (Date.now() - t0) / 1000;
+  out.cacheBytes = dirBytes(env.cacheDir);
+  out.cacheFiles = [];
+  (function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else out.cacheFiles.push([path.relative(env.cacheDir, p), fs.statSync(p).size]); } })(env.cacheDir);
+  const manifest = JSON.parse(fs.readFileSync(path.join(clipsDir, 'manifest.json'), 'utf8'));
+  let i = 0;
+  for (const c of manifest) {
+    if (only.length && !only.includes(c.cond)) continue;
+    const buf = fs.readFileSync(path.join(clipsDir, c.file));
+    let audio = new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4).slice();
+    audio = appPad(audio);
+    if (level) audio = voiceLevel(audio);
+    const secs = audio.length / 16000;
+    const t = process.hrtime.bigint();
+    let text = '', err;
+    try {
+      const r = await asr(audio, spec.seq2seq ? { max_new_tokens: Math.max(16, Math.ceil(secs * 8) + 8) } : {});
+      text = String((r && r.text) || '').replace(/\s+/g, ' ').trim();
+    } catch (e) { err = String(e && e.message || e); }
+    out.clips[c.id] = { text, secs: Number(process.hrtime.bigint() - t) / 1e9, audioSecs: secs, ...(err ? { error: err } : {}) };
+    if (++i % 50 === 0) console.error(key, i, c.id, JSON.stringify(text));
+  }
+  fs.mkdirSync(outDir, { recursive: true });
+  fs.writeFileSync(path.join(outDir, `${key}${level ? '' : '-nolevel'}.json`), JSON.stringify(out, null, 1));
+  console.error('done', key, i, 'clips');
+  await asr.dispose?.();
+}
+main().catch(e => { console.error(e); process.exit(1); });
