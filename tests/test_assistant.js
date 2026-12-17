@@ -113,6 +113,50 @@ const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
   eq(JSON.stringify(P.quickParse('finished my stretch and spent 6 bucks on a smoothie', ctx).actions), '[{"do":"check_task","task":"stretch","done":true},{"do":"spend","amount":6,"title":"smoothie"}]', 'and by “and” before a command word');
   eq(parse('start laundry'), 'null', '“start” names a timer, or it isn’t a timer command');
 
+  console.log('\n── 2b. What the microphone heard (assistheard.js), and names heard a little wrong ──');
+  const H = await import(pathToFileURL(path.join(ROOT, 'js', 'assistheard.js')).href);
+  const heardCases = [
+    ['Spent twelve dollars on lunch.', 'Spent $12 on lunch.', '[{"do":"spend","amount":12,"title":"lunch"}]'],
+    ['Spent four dollars and fifty cents on coffee', 'Spent $4.50 on coffee', '[{"do":"spend","amount":4.5,"title":"coffee"}]'],
+    ['Dentist Tuesday three to four.', 'Dentist Tuesday 3 to 4.', '[{"do":"add_event","title":"Dentist","date":"2026-12-22","start":"15:00","end":"16:00"}]'],
+    ['Dentist Tuesday at three thirty p.m.', 'Dentist Tuesday at 3:30 pm', '[{"do":"add_event","title":"Dentist","date":"2026-12-22","start":"15:30","end":null}]'],
+    ['Standup tomorrow at nine fifteen.', 'Standup tomorrow at 9:15.', '[{"do":"add_event","title":"Standup","date":"2026-12-18","start":"09:15","end":null}]'],
+    ["Call mom at five o'clock", 'Call mom at 5', '[{"do":"add_event","title":"Call mom","date":"2026-12-17","start":"17:00","end":null}]'],
+    ['Meeting from two to three thirty pm', 'Meeting from 2 to 3:30 pm', '[{"do":"add_event","title":"Meeting","date":"2026-12-17","start":"14:00","end":"15:30"}]'],
+    ['Cardio takes thirty minutes.', 'Cardio takes 30 minutes.', '[{"do":"set_estimate","task":"Cardio","minutes":30}]'],
+    ['Um, add milk to groceries.', 'add milk to groceries.', '[{"do":"add_task","text":"milk","list":"Groceries"}]'],
+    ["Hey Focus, what's left today?", "what's left today?", '[{"do":"ask","about":"tasks","date":"2026-12-17"}]'],
+    ['At milk to groceries.', 'add milk to groceries.', '[{"do":"add_task","text":"milk","list":"Groceries"}]'],
+    ['Check of laundry.', 'Check off laundry.', '[{"do":"check_task","task":"laundry","done":true}]'],
+    ['On check gym.', 'uncheck gym.', '[{"do":"check_task","task":"gym","done":false}]'],
+    ['Paws all timers.', 'pause all timers.', '[{"do":"timer","timer":"all","op":"pause"}]'],
+    ['Pause old timers.', 'Pause all timers.', '[{"do":"timer","timer":"all","op":"pause"}]'],
+    ['Add eggs two groceries.', 'Add eggs to groceries.', '[{"do":"add_task","text":"eggs","list":"Groceries"}]'],
+    ['Add two eggs to groceries.', 'Add 2 eggs to groceries.', '[{"do":"add_task","text":"2 eggs","list":"Groceries"}]'],
+    ['Remind me too call mom tomorrow.', 'remind me to call mom tomorrow.', '[{"do":"add_task","text":"call mom","date":"2026-12-18"}]'],
+    ['Doctor December twenty second at ten.', 'Doctor December 22nd at 10.', '[{"do":"add_event","title":"Doctor","date":"2026-12-22","start":"10:00","end":null}]'],
+    ['Spent a dollar on gum', 'Spent $1 on gum', '[{"do":"spend","amount":1,"title":"gum"}]'],
+  ];
+  heardCases.forEach(([raw, clean, acts]) => {
+    const got = H.heardClean(raw);
+    eq(got, clean, `heard “${raw}” → “${clean}”`);
+    eq(JSON.stringify((P.quickParse(got, ctx) || {}).actions), acts, `   and it runs`);
+  });
+  eq(H.heardClean('Pay rent on the twenty first.'), 'Pay rent on the 21st.', 'an ordinal where it’s a date');
+  eq(H.heardClean('Wait a second'), 'Wait a second', 'but not “a second”');
+  eq(H.heardClean('Add one hundred and twenty push ups to morning'), 'Add 120 push ups to morning', 'one hundred and twenty → 120');
+  eq(H.heardClean('[BLANK_AUDIO]'), '', 'a model’s note about silence is nothing');
+  const tctx = { ...ctx, timers: ['Productivity Timer', 'Study', 'Work'] };
+  eq(JSON.stringify(P.quickParse(H.heardClean('Start the steady timer.'), tctx).actions), '[{"do":"timer","timer":"Study","op":"start"}]', '“steady” heard for Study starts Study');
+  ok(P.matchScore('grocery', 'Groceries') === 1, '“grocery” is Groceries');
+  ok(P.matchScore('grocerys', 'Groceries') >= P.MATCH_MIN, '“grocerys” too');
+  ok(P.matchScore('jim', 'Gym') >= P.MATCH_MIN, '“jim” heard for Gym');
+  ok(P.matchScore('lawn dry', 'Laundry') >= P.MATCH_MIN, '“lawn dry” heard for Laundry');
+  ok(P.matchScore('productive', 'Productivity Timer') >= P.MATCH_MIN, '“productive” for Productivity Timer');
+  ok(P.matchScore('prod', 'Productivity Timer') >= P.MATCH_MIN, '“prod”, the start of it');
+  ok(P.matchScore('cardio', 'Car wash') < P.MATCH_MIN, 'but “cardio” is not “Car wash” (it only starts like it)');
+  ok(P.matchScore('eggs', 'Errands') < P.MATCH_MIN && P.matchScore('milk', 'Groceries') < P.MATCH_MIN, 'and unrelated words stay unrelated');
+
   console.log('\n── 3. The panel ──');
   const deleted = [];
   const { w, d, errors } = await loadApp({ storage: BOOT, before: x => {
@@ -456,6 +500,23 @@ const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
     ok(!kept.has('https://huggingface.co/onnx-community/moonshine-base-ONNX/resolve/main/onnx/encoder_model.onnx'), 'Remove the voice download deletes the speech model');
     ok(kept.size === 2 && !deletedV.length, 'and leaves the Local AI model and the engine alone');
     ok(!vd.getElementById('assistVoiceToggle').checked && /Nothing has been downloaded/.test(text(vd.getElementById('assistVoiceStatusS'))), 'voice is off again');
+
+    vw.voiceSetOn(true);
+    await until(() => vw.eval('voiceState') === 'ready');
+    heard = 'Spent twelve dollars on lunch.';
+    vw.voiceRecorder = recording({ audio: new Float32Array(16000).fill(0.1), heard: true });
+    let given = null;
+    vw.voiceLoader = async () => ({ device: 'wasm', transcribe: async a => { given = a; return heard; }, dispose: async () => {} });
+    vw.voiceUnload();
+    mic.click();
+    await until(() => vw.eval(`budget.purchases.some(p => p.title === 'Lunch')`));
+    ok(vw.eval(`budget.purchases.some(p => p.title === 'Lunch' && p.amount === 12)`), '“twelve dollars”, said, logs $12');
+    const said = [...vd.querySelectorAll('#assistLog .assist-msg.me')].pop();
+    ok(/Spent \$12 on lunch/.test(text(said)) && said.getAttribute('title') === 'Heard: Spent twelve dollars on lunch.', 'the message shows it tidied, with what was heard on it');
+    ok(given && Math.abs(given[100] - 0.9) < 1e-6, 'a quiet recording is raised to a steady level before the model hears it');
+    eq(vw.voiceLevel(new Float32Array([0.6, -0.7])).join(), new Float32Array([0.6, -0.7]).join(), 'a recording loud enough is left as it is');
+    ok(Math.abs(vw.voiceLevel(new Float32Array([0.01]))[0] - 0.2) < 1e-6, 'and a very faint one is raised at most 20 times (not all its noise up to full)');
+    await until(() => !vw.eval('assistBusy'));
 
     const r = await vw.voiceResample(new Float32Array(48000).fill(0.5), 48000);
     ok(r.length === 16000 && Math.abs(r[8000] - 0.5) < 1e-6, 'a 48 kHz recording comes down to 16 kHz (the way without Web Audio)');
