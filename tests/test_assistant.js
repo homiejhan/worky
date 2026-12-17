@@ -1,0 +1,362 @@
+/* The assistant (js/assistant.js, assistparse.js, assistdo.js, assistai.js): the
+ * chat button's panel does what a message asks. Quick commands read the usual
+ * phrasings without a model: days, times, amounts and lengths are worked out by
+ * Focus. Each change goes through the app's own state (saved, synced, on every
+ * screen) and can be undone from the reply; deleting asks first. With Local AI on
+ * (a stand-in engine here: the real one is a Qwen3.5 model in the browser), the
+ * messages the quick commands can't read go to the model, and what it returns is
+ * checked before anything is done.
+ * Run: npm test -- assistant (or node --experimental-vm-modules tests/test_assistant.js) */
+const fs = require('fs');
+const path = require('path');
+const { pathToFileURL } = require('url');
+const { loadApp, ROOT } = require('./load-app');
+
+let pass = 0, fail = 0;
+function ok(cond, msg) { if (cond) { pass++; console.log('  ✓', msg); } else { fail++; console.log('  ✗', msg); } }
+function eq(a, b, msg) { ok(a === b, `${msg} (got ${JSON.stringify(a)})`); }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function until(fn, ms = 3000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) { if (fn()) return true; await sleep(15); }
+  return fn();
+}
+const BOOT = { 'focus-tour-done': '1' };
+const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
+
+(async () => {
+  const P = await import(pathToFileURL(path.join(ROOT, 'js', 'assistparse.js')).href);
+  const now = new Date(2026, 11, 17, 15, 40);           // Thursday, December 17, 2026, 3:40 pm
+  const ctx = {
+    now,
+    lists: [{ title: 'Groceries' }, { title: 'Errands' }, { title: 'Morning', daily: true }],
+    timers: ['Productivity Timer', 'Personal Development', 'Time with God', 'Skill Development'],
+  };
+  const parse = s => JSON.stringify(P.quickParse(s, ctx));
+
+  console.log('\n── 1. Days, times, lengths and amounts ──');
+  const day = s => (P.findDay(s, now) || {}).key;
+  eq(day('call mom tomorrow'), '2026-12-18', '“tomorrow” is the next day');
+  eq(day('pay rent friday'), '2026-12-18', 'a weekday is the coming one');
+  eq(day('pay rent next friday'), '2026-12-25', '“next friday” is next week’s');
+  eq(day('dentist tuesday'), '2026-12-22', 'tuesday: five days on');
+  eq(day('by the 21st'), '2026-12-21', 'the 21st of this month');
+  eq(day('on dec 3'), '2027-12-03', 'a date already past this year is next year’s');
+  eq(day('due 12/25'), '2026-12-25', 'month/day');
+  eq(day('in 2 weeks'), '2026-12-31', 'in two weeks');
+  eq(day('this weekend'), '2026-12-19', 'the weekend is Saturday');
+  eq(day('i sat down'), undefined, '“sat” inside a sentence is not Saturday');
+  eq(day('meet sat at 2'), '2026-12-19', 'but “sat at 2” is');
+  eq((P.findDay('call tomorrow morning', now) || {}).part, 'am', '“tomorrow morning” says morning');
+  const t = s => { const x = P.findTime(s); return x ? [x.start, x.end] : null; };
+  eq(JSON.stringify(t('dentist 3 to 4')), '[900,960]', '“3 to 4” is 3–4pm');
+  eq(JSON.stringify(t('call 11-1')), '[660,780]', '“11-1” is 11am–1pm');
+  eq(JSON.stringify(t('standup at 9')), '[540,null]', '“at 9” is 9am');
+  eq(JSON.stringify(t('lunch at noon')), '[720,null]', 'noon');
+  eq(JSON.stringify(t('from 2 to 3:30pm')), '[840,930]', '“from 2 to 3:30pm”');
+  eq(JSON.stringify(t('dinner at 8')), '[1200,null]', 'dinner at 8 is in the evening');
+  eq(JSON.stringify(t('run at 7am for 2 hours')), '[420,540]', '“for 2 hours” sets the end');
+  eq(JSON.stringify(t('15:00')), '[900,null]', '24-hour time');
+  eq(t('buy 2 apples'), null, 'a bare number is no time');
+  eq(P.findTime('2-3 apples').strong, false, '“2-3 apples” is only weakly a time');
+  eq(P.parseLength('30 min'), 30, '30 min');
+  eq(P.parseLength('1h 30m'), 90, '1h 30m');
+  eq(P.parseLength('an hour'), 60, 'an hour');
+  eq(P.parseLength('half an hour'), 30, 'half an hour');
+  eq(P.parseLength('1.5 hours'), 90, '1.5 hours');
+  ok(Number.isNaN(P.parseLength('soon')), '“soon” is no length');
+  eq((P.findMoney('spent $12.50 on lunch') || {}).amount, 12.5, '$12.50');
+  eq((P.findMoney('20 bucks for gas') || {}).amount, 20, '20 bucks');
+  ok(P.matchScore('gym', 'Gym/Recovery') >= P.MATCH_MIN, '“gym” matches Gym/Recovery');
+  ok(P.matchScore('workout', 'Morning Workout/Stretch') >= P.MATCH_MIN, '“workout” matches Morning Workout/Stretch');
+  ok(P.matchScore('cardio', 'Morning Workout') < P.MATCH_MIN, '“cardio” does not match Morning Workout');
+
+  console.log('\n── 2. Quick commands ──');
+  const cases = [
+    ['add milk to groceries', '[{"do":"add_task","text":"milk","list":"Groceries"}]'],
+    ['add milk and eggs to groceries', '[{"do":"add_task","text":"milk","list":"Groceries"},{"do":"add_task","text":"eggs","list":"Groceries"}]'],
+    ['add milk, eggs and bread to my groceries list', '[{"do":"add_task","text":"milk","list":"Groceries"},{"do":"add_task","text":"eggs","list":"Groceries"},{"do":"add_task","text":"bread","list":"Groceries"}]'],
+    ['remind me to call mom tomorrow', '[{"do":"add_task","text":"call mom","date":"2026-12-18"}]'],
+    ['add stretch to my bedtime list', '[{"do":"add_task","text":"stretch","list":"bedtime"}]'],
+    ['add 2-3 apples to groceries', '[{"do":"add_task","text":"2-3 apples","list":"Groceries"}]'],
+    ['dentist tuesday 3 to 4', '[{"do":"add_event","title":"Dentist","date":"2026-12-22","start":"15:00","end":"16:00"}]'],
+    ['remind me to call mom at 5', '[{"do":"add_event","title":"Call mom","date":"2026-12-17","start":"17:00","end":null}]'],
+    ['standup 9-9:30 tomorrow', '[{"do":"add_event","title":"Standup","date":"2026-12-18","start":"09:00","end":"09:30"}]'],
+    ['schedule dentist tuesday', '[{"do":"add_event","title":"dentist","date":"2026-12-22","start":null,"end":null}]'],
+    ['spent $12 on lunch', '[{"do":"spend","amount":12,"title":"lunch"}]'],
+    ['spent 30 on gas', '[{"do":"spend","amount":30,"title":"gas"}]'],
+    ['lunch $12', '[{"do":"spend","amount":12,"title":"lunch"}]'],
+    ['done laundry', '[{"do":"check_task","task":"laundry","done":true}]'],
+    ['laundry is done', '[{"do":"check_task","task":"laundry","done":true}]'],
+    ['mark cardio as done', '[{"do":"check_task","task":"cardio","done":true}]'],
+    ['uncheck cardio', '[{"do":"check_task","task":"cardio","done":false}]'],
+    ['delete milk from groceries', '[{"do":"remove_task","task":"milk","list":"groceries"}]'],
+    ['cardio takes 30 min', '[{"do":"set_estimate","task":"cardio","minutes":30}]'],
+    ['start productivity', '[{"do":"timer","timer":"Productivity Timer","op":"start"}]'],
+    ['pause all timers', '[{"do":"timer","timer":"all","op":"pause"}]'],
+    ['reset skill development', '[{"do":"timer","timer":"Skill Development","op":"reset"}]'],
+    ['add morning to timers', '[{"do":"time_list","list":"morning","on":true}]'],
+    ["what's left today?", '[{"do":"ask","about":"tasks","date":"2026-12-17"}]'],
+    ['how much can I spend today?', '[{"do":"ask","about":"budget"}]'],
+    ["what's on my calendar tomorrow?", '[{"do":"ask","about":"calendar","date":"2026-12-18"}]'],
+    ['when will I finish?', '[{"do":"ask","about":"time"}]'],
+    ['open budget', '[{"do":"open","view":"budget"}]'],
+    ["I'm up", '[{"do":"woke_up"}]'],
+    ['help', '[{"do":"help"}]'],
+    ['undo', '[{"do":"undo"}]'],
+  ];
+  cases.forEach(([msg, want]) => eq(JSON.stringify((P.quickParse(msg, ctx) || {}).actions), want, msg));
+  eq(parse('buy milk'), 'null', 'a bare phrase is left for the AI (or offered as a task)');
+  eq(JSON.stringify(P.quickParse('add soap to cleaning', ctx).actions), '[{"do":"add_task","text":"soap","list":"cleaning","full":"soap to cleaning"}]', '“to X” with no list X: kept as maybe a list (the reply asks)');
+  eq(JSON.stringify(P.quickParse('add drive to work', ctx).actions), '[{"do":"add_task","text":"drive to work"}]', 'but “drive to work” is a task');
+  eq(JSON.stringify(P.quickParse('add soap to groceries and then start productivity', ctx).actions), '[{"do":"add_task","text":"soap","list":"Groceries"},{"do":"timer","timer":"Productivity Timer","op":"start"}]', 'two requests joined by “and then”');
+  eq(JSON.stringify(P.quickParse('finished my stretch and spent 6 bucks on a smoothie', ctx).actions), '[{"do":"check_task","task":"stretch","done":true},{"do":"spend","amount":6,"title":"smoothie"}]', 'and by “and” before a command word');
+  eq(parse('start laundry'), 'null', '“start” names a timer, or it isn’t a timer command');
+
+  console.log('\n── 3. The panel ──');
+  const deleted = [];
+  const { w, d, errors } = await loadApp({ storage: BOOT, before: x => {
+    x.HTMLElement.prototype.scrollIntoView = function () {};
+    x.caches = { delete: async k => { deleted.push(k); return true; } };
+  } });
+  w.eval('isMobileLayout = () => false');
+  w.eval(`(() => {
+    const mk = (title, isDefault, names) => ({ id: nextTodoId(), title, color: '#22C55E', isDefault, activeDays: isDefault ? null : undefined, tasks: makeTasks(names) });
+    todoLists = [mk('Groceries', false, ['bread']), mk('Morning', true, ['Stretch', 'Gym', 'Shower']), mk('Evening', true, ['Gym', 'Read'])];
+    timers = [['Productivity Timer', 3600], ['Study', 1800]].map(([label, seconds], id) => ({ id, label, seconds, color: '#378ADD', running: false, startedAt: null, secondsAtStart: null }));
+    TIMER_DEFAULTS = timers.map(t => ({ label: t.label, seconds: t.seconds, color: t.color }));
+    renderTodos(); renderTimers(); saveToLocal();
+  })()`);
+  const panel = d.getElementById('assistPanel');
+  const btn = d.getElementById('assistBtn');
+  ok(btn && panel, 'a chat button in the toolbar, and its panel');
+  ok(panel.hidden, 'closed to begin with');
+  btn.click();
+  ok(!panel.hidden && d.documentElement.classList.contains('assist-open'), 'the button opens it');
+  eq(btn.getAttribute('aria-expanded'), 'true', 'and says so');
+  ok(d.querySelectorAll('#assistLog [data-assist-example]').length >= 4, 'with examples to start from');
+  eq(text(d.getElementById('assistMode')), 'Quick commands', 'reading messages with quick commands (Local AI is off)');
+  d.querySelector('#assistLog [data-assist-example]').click();
+  ok(d.getElementById('assistInput').value.length > 0, 'an example goes into the box, to change before sending');
+
+  const lastBot = () => [...d.querySelectorAll('#assistLog .assist-msg.bot')].pop();
+  async function send(msg) {
+    const input = d.getElementById('assistInput');
+    input.value = msg;
+    d.getElementById('assistForm').requestSubmit();
+    await until(() => !w.eval('assistBusy'));
+    return lastBot();
+  }
+  const groceries = () => w.eval(`todoLists.find(l => l.title === 'Groceries').tasks.map(t => t.text).join(',')`);
+
+  console.log('\n── 4. Tasks ──');
+  let reply = await send('add milk and eggs to groceries');
+  eq(groceries(), 'bread,milk,eggs', 'two tasks added to Groceries');
+  ok(/Added “milk” to Groceries/.test(text(reply)) && /Added “eggs” to Groceries/.test(text(reply)), 'the reply says so, one line each');
+  ok(d.querySelectorAll('#todoContainer-d .task-row, #todoContainer-d input').length > 0 && d.getElementById('todoContainer-d').innerHTML.includes('eggs'), 'and Lists shows them');
+  eq(d.getElementById('assistInput').value, '', 'the box is empty again');
+  reply.querySelector('[data-assist-undo]').click();
+  eq(groceries(), 'bread', 'Undo takes both back out');
+  ok(/Undone/.test(text(lastBot())), 'and the reply says Undone');
+
+  reply = await send('remind me to call mom tomorrow');
+  const tmr = w.eval(`(() => { const d = calToday(); d.setDate(d.getDate() + 1); return calDateKey(d); })()`);
+  eq(w.eval(`JSON.stringify(dbdTasks.filter(t => t.text === 'call mom').map(t => t.due))`), JSON.stringify([tmr]), 'a task in Day by Day for tomorrow');
+  ok(/Day by Day for tomorrow/.test(text(reply)), 'said where it went');
+
+  reply = await send('add cereal and chips to snacks');
+  ok(/no list called “snacks”/.test(text(reply)), 'a list that isn’t there: says so, once');
+  const offers = [...reply.querySelectorAll('[data-assist-choice]')].map(b => b.textContent);
+  ok(offers.some(l => /Make a “Snacks” list/.test(l)) && offers.some(l => /Add “cereal”, “chips” to Day by Day/.test(l)), 'and offers to make it, or Day by Day');
+  reply.querySelector('[data-assist-choice]').click();
+  await until(() => !w.eval('assistBusy'));
+  eq(w.eval(`(todoLists.find(l => l.title === 'Snacks') || { tasks: [] }).tasks.map(t => t.text).join(',')`), 'cereal,chips', 'making it puts both in');
+  lastBot().querySelector('[data-assist-undo]').click();
+  ok(!w.eval(`todoLists.some(l => l.title === 'Snacks')`), 'and Undo takes the new list away again');
+  reply = await send('add trip to paris');
+  ok([...reply.querySelectorAll('[data-assist-choice]')].some(b => /Add “trip to paris” to Day by Day/.test(b.textContent)), 'when “to X” was part of the task, Day by Day gets all of it');
+
+  reply = await send('add yoga to morning');
+  ok(/Daily list/.test(text(reply)) && !w.eval(`todoLists.find(l => l.title === 'Morning').tasks.some(t => t.text === 'yoga')`), 'a Daily list is changed in Formats, not here');
+
+  reply = await send('done gym');
+  ok(w.eval(`todoLists.filter(l => l.isDefault).every(l => l.tasks.filter(t => t.text === 'Gym').every(t => t.done))`), '“done gym” checks Gym off (in both Daily lists: it’s one task)');
+  ok(/Checked off “Gym”/.test(text(reply)), 'and says so');
+  reply = await send('uncheck gym');
+  ok(w.eval(`todoLists.filter(l => l.isDefault).every(l => l.tasks.filter(t => t.text === 'Gym').every(t => !t.done))`), '“uncheck gym” unchecks it');
+  reply = await send('done gym');
+  reply.querySelector('[data-assist-undo]').click();
+  ok(w.eval(`!todoLists.find(l => l.title === 'Morning').tasks.find(t => t.text === 'Gym').done`), 'Undo unchecks it again');
+
+  reply = await send('done xyzzy');
+  ok(/couldn’t find|couldn't find/.test(text(reply)), 'a task that isn’t there: says so');
+
+  await send('add milk to groceries');
+  reply = await send('delete milk from groceries');
+  ok(reply.querySelector('[data-assist-confirm]') && groceries().includes('milk'), 'deleting asks first');
+  reply.querySelector('[data-assist-confirm]').click();
+  await until(() => !w.eval('assistBusy'));
+  eq(groceries(), 'bread', 'Delete deletes it');
+  lastBot().querySelector('[data-assist-undo]').click();
+  eq(groceries(), 'bread,milk', 'and Undo puts it back');
+  reply = await send('delete milk');
+  [...reply.querySelectorAll('button')].find(b => /Keep it/.test(b.textContent)).click();
+  ok(groceries().includes('milk') && /Kept it/.test(text(lastBot())), 'Keep it keeps it');
+
+  reply = await send('stretch takes 10 min');
+  eq(w.eval(`todoLists.find(l => l.title === 'Morning').tasks.find(t => t.text === 'Stretch').est`), 10, 'a Daily task’s time');
+  reply = await send('add morning to timers');
+  ok(w.eval('taskTimesOn') && w.eval(`!!todoLists.find(l => l.title === 'Morning').timed`), 'a Daily list on Timers (Timed tasks turned on with it)');
+  ok(/Turned on Timed tasks/.test(text(reply)) && /Put Morning on Timers/.test(text(reply)), 'said both');
+  reply.querySelector('[data-assist-undo]').click();
+  ok(!w.eval('taskTimesOn') && w.eval(`!todoLists.find(l => l.title === 'Morning').timed`), 'Undo takes both back');
+
+  console.log('\n── 5. Calendar, money, timers, questions ──');
+  reply = await send('dentist tomorrow 3 to 4');
+  eq(w.eval(`JSON.stringify((calEvents['${tmr}'] || []).filter(e => e.title === 'Dentist').map(e => [e.start, e.end]))`), '[["15:00","16:00"]]', 'an event tomorrow, 3–4pm');
+  ok(/to the calendar: Tomorrow, 3–4pm/.test(text(reply)), 'said when');
+  reply.querySelector('[data-assist-undo]').click();
+  eq(w.eval(`(calEvents['${tmr}'] || []).filter(e => e.title === 'Dentist').length`), 0, 'Undo removes it');
+  reply = await send('dentist in 3 weeks at 3pm');
+  ok(/holds the week it shows/.test(text(reply)) && w.eval(`dbdTasks.some(t => t.text === 'Dentist, 3–4pm')`), 'past the week the calendar keeps: a dated task with its time instead');
+  reply = await send('schedule haircut tomorrow');
+  ok(/What time/.test(text(reply)), 'an event with no time: asks what time');
+
+  const purchases = () => w.eval(`JSON.stringify(budget.purchases.map(p => [p.title, p.amount]))`);
+  reply = await send('spent $12.50 on lunch');
+  ok(purchases().includes('["Lunch",12.5]'), 'a purchase in Budget');
+  ok(/Logged \$12\.50 for Lunch/.test(text(reply)), 'with what’s left today');
+  reply.querySelector('[data-assist-undo]').click();
+  ok(!purchases().includes('Lunch'), 'Undo takes it out');
+
+  reply = await send('start productivity');
+  ok(w.eval(`timers.find(t => t.label === 'Productivity Timer').running`), 'starts a timer by its name');
+  reply = await send('pause all timers');
+  ok(w.eval(`timers.every(t => !t.running)`) && /Paused Productivity Timer/.test(text(reply)), 'pauses them all');
+
+  reply = await send("what's left today?");
+  ok(/Morning: Stretch, Gym, Shower/.test(text(reply)), 'what’s left today, from the lists themselves');
+  reply = await send('how much can I spend today?');
+  ok(/\$/.test(text(reply)) && /Total balance/.test(text(reply)), 'the budget, from Budget’s numbers');
+  reply = await send('when will I finish?');
+  ok(/left on your timers/.test(text(reply)), 'the time left on the timers');
+  reply = await send("I'm up");
+  ok(w.eval('wokenUp') && /Woke up/.test(text(reply)), '“I’m up” checks Woke up');
+  reply = await send('open budget');
+  ok(w.eval('budgetDesktopOpen') && /Opened Budget/.test(text(reply)), 'opens a page');
+  reply = await send('help');
+  ok(/add milk and eggs to groceries/.test(text(reply)), 'help lists what it understands');
+
+  reply = await send('add tea to groceries');
+  reply = await send('undo');
+  ok(!groceries().includes('tea') && /Undid/.test(text(reply)), '“undo” undoes the last thing');
+
+  reply = await send('blorp the snorgle');
+  ok(/didn’t catch that/.test(text(reply)), 'what it can’t read: says so');
+  const choiceLabels = [...reply.querySelectorAll('[data-assist-choice]')].map(b => b.textContent);
+  ok(choiceLabels.some(l => /Add “blorp the snorgle” to Day by Day/.test(l)), 'offers to add it as a task');
+  ok(choiceLabels.some(l => /Settings → Assistant/.test(l)), 'and points to Local AI');
+  reply.querySelector('[data-assist-choice]').click();
+  await until(() => !w.eval('assistBusy'));
+  ok(w.eval(`dbdTasks.some(t => t.text === 'blorp the snorgle')`), 'the offer adds it');
+
+  console.log('\n── 6. Keys ──');
+  d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  ok(panel.hidden && !d.documentElement.classList.contains('assist-open'), 'Esc closes it');
+  d.body.dispatchEvent(new w.KeyboardEvent('keydown', { key: '/', bubbles: true }));
+  ok(!panel.hidden, '/ opens it');
+  w.assistantClose();
+  const field = d.getElementById('dbdText-d');
+  field.dispatchEvent(new w.KeyboardEvent('keydown', { key: '/', bubbles: true }));
+  ok(panel.hidden, 'but not while typing in a field');
+
+  console.log('\n── 7. Settings → Assistant ──');
+  w.openSettings('assistant');
+  ok(d.querySelector('[data-settings-section="assistant"].active'), 'Settings has an Assistant section');
+  ok(d.querySelector('[data-settings-nav="assistant"]'), 'in the section list');
+  const toggle = d.getElementById('assistAiToggle');
+  ok(toggle && !toggle.checked, 'Local AI is off on a new device');
+  eq(d.querySelectorAll('#assistAiSizes [data-assist-size]').length, 2, 'two sizes to choose from');
+  ok(/Nothing has been downloaded/.test(text(d.getElementById('assistAiStatus'))), 'and nothing downloaded');
+  ok(d.getElementById('assistAiRemoveBtn').hidden, 'so nothing to remove');
+
+  console.log('\n── 8. Local AI (a stand-in engine) ──');
+  let prompts = [];
+  let reply1 = '{"actions":[{"do":"check_task","task":"stretch","done":true},{"do":"spend","amount":"$6","title":"smoothie"},{"do":"launch_rocket"}]}';
+  let resolveLoad;
+  w.aiLoader = (size, onProgress) => new Promise(res => {
+    onProgress({ loaded: 300e6, total: 600e6 });
+    resolveLoad = () => res({ device: 'webgpu', generate: async p => { prompts.push(p); return reply1; }, dispose: async () => {} });
+  });
+  toggle.click();
+  ok(w.eval('aiPrefs.on'), 'the switch turns it on');
+  ok(/50%/.test(text(d.getElementById('assistAiStatus'))), 'Settings shows the download’s progress');
+  ok(JSON.parse(w.localStorage.getItem('focus-assistant')).on, 'kept on this device');
+  resolveLoad();
+  await until(() => w.eval('aiState') === 'ready');
+  ok(/graphics chip/.test(text(d.getElementById('assistAiStatus'))), 'ready, on the graphics chip');
+  w.closeModal('settingsModal');
+  w.assistantOpen();
+  eq(text(d.getElementById('assistMode')), 'Local AI', 'the panel says Local AI');
+
+  reply = await send('knocked out my stretch already, also grabbed a smoothie for 6 bucks');
+  eq(prompts.length, 1, 'a message the quick commands can’t read goes to the model');
+  ok(prompts[0].includes('Groceries') && prompts[0].includes('Productivity Timer') && prompts[0].includes('knocked out my stretch already, also grabbed a smoothie for 6 bucks'), 'its prompt has the lists, the timers and the message');
+  ok(prompts[0].includes('Thursday') || prompts[0].includes('Now:'), 'and today’s date');
+  ok(prompts[0].endsWith('<|im_start|>assistant\n<think>\n\n</think>\n\n'), 'thinking off (Qwen’s chat format)');
+  ok(w.eval(`todoLists.find(l => l.title === 'Morning').tasks.find(t => t.text === 'Stretch').done`), 'its first action ran (Stretch checked off)');
+  ok(purchases().includes('["Smoothie",6]'), 'its second too ($6 smoothie)');
+  ok(/read by Local AI/.test(text(reply)), 'the reply says the model read it');
+  ok(!/launch/i.test(text(reply)), 'an action Focus doesn’t have is dropped');
+
+  prompts = [];
+  reply = await send('add rice to groceries');
+  eq(prompts.length, 0, 'a plain quick command doesn’t wait for the model');
+  ok(groceries().includes('rice'), 'and is done');
+  reply = await send('uncheck stretch and spent $3 on gum');
+  eq(prompts.length, 0, 'nor do two plain ones joined by “and”');
+  ok(!w.eval(`todoLists.find(l => l.title === 'Morning').tasks.find(t => t.text === 'Stretch').done`) && purchases().includes('["Gum",3]'), 'both done');
+
+  reply1 = 'Sure! Here you go: I think you want something.';
+  reply = await send('do the thing with the stuff');
+  ok(/didn’t catch that/.test(text(reply)), 'the model making nothing of it: says so');
+  reply1 = '```json\n{"actions":[{"do":"add_task","text":"pick up the prescription","list":null,"date":"tomorrow"}]}\n```';
+  reply = await send('after the dentist i should pick up the prescription tomorrow');
+  ok(w.eval(`dbdTasks.some(t => t.text === 'pick up the prescription' && t.due === '${tmr}')`), 'JSON in a code block is read, and “tomorrow” is worked out by Focus');
+
+  eq(JSON.stringify(w.aiNormalize({ actions: [{ do: 'timer', timer: 'all', op: 'stop' }, { do: 'ask', about: 'weather' }, { do: 'set_estimate', task: 'read', minutes: '20 min' }] })),
+    '[{"do":"timer","timer":"all","op":"pause"},{"do":"set_estimate","task":"read","minutes":20}]', 'the model’s actions are checked and tidied');
+  eq(JSON.stringify(w.aiJson('Here: {"a":1} hope that helps')), '{"a":1}', 'a JSON object inside other words is found');
+
+  console.log('\n── 9. When the model can’t load ──');
+  w.aiUnload();
+  w.aiLoader = async () => { throw new Error('no WebGPU and no memory'); };
+  reply = await send('grab soap at the store tomorrow');
+  eq(w.eval('aiState'), 'error', 'a model that can’t load here');
+  ok(/didn’t catch that/.test(text(reply)) && [...reply.querySelectorAll('[data-assist-choice]')].some(b => /Add “grab soap at the store” to Day by Day/.test(b.textContent)), 'leaves the quick commands: they offer it as a task');
+  eq(text(d.getElementById('assistMode')), 'Quick commands · AI didn’t load', 'the panel says so');
+  w.aiLoader = async () => { throw new Error('should not be called again'); };
+  reply = await send('add soap to groceries and then start productivity');
+  ok(groceries().includes('soap') && w.eval(`timers.find(t => t.label === 'Productivity Timer').running`), 'quick commands go on working, without trying to load it each time');
+  w.aiLoader = async () => { throw new Error('no WebGPU and no memory'); };
+  w.openSettings('assistant');
+  ok(/couldn't load here: no WebGPU and no memory/.test(text(d.getElementById('assistAiStatus'))), 'Settings says why, and how to try again');
+  ok(!d.getElementById('assistAiRemoveBtn').hidden, 'Remove the download is there');
+  d.getElementById('assistAiRemoveBtn').click();
+  await until(() => deleted.length > 0);
+  eq(deleted.join(), 'focus-ai', 'it deletes the model’s cache');
+  ok(!w.eval('aiPrefs.on') && !d.getElementById('assistAiToggle').checked, 'and turns Local AI off');
+
+  console.log('\n── 10. Not in the overlay; offline cache kept ──');
+  const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+  ok(/html\.overlay-app \.assist-btn, html\.overlay-app \.assist-panel/.test(css), 'the desktop app’s overlay panel has no assistant');
+  const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  ok(/k !== AI_CACHE/.test(sw) && /const AI_CACHE\s*=\s*'focus-ai'/.test(sw), 'an update’s cache cleanup leaves the model (focus-ai) alone');
+  ok(/@huggingface\/transformers@/.test(sw), 'Transformers.js is kept for offline once loaded');
+  eq(w.eval('AI_CACHE'), 'focus-ai', 'the same cache name in assistai.js');
+  ok(/transformers@\d+\.\d+\.\d+\//.test(w.eval('AI_LIB_URL')), 'a pinned Transformers.js version');
+
+  eq(errors.length, 0, 'no uncaught errors');
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

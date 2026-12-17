@@ -418,6 +418,9 @@
     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1.2" stroke="currentColor" stroke-width="1.5"/><rect x="9" y="2" width="5" height="5" rx="1.2" stroke="currentColor" stroke-width="1.5"/><rect x="2" y="9" width="5" height="5" rx="1.2" stroke="currentColor" stroke-width="1.5"/><rect x="9" y="9" width="5" height="5" rx="1.2" stroke="currentColor" stroke-width="1.5"/></svg>
     <span class="lbl">Templates</span>
   </button>
+  <button class="data-btn icon-btn assist-btn" id="assistBtn" title="Assistant (press /)" aria-label="Assistant" aria-expanded="false" aria-controls="assistPanel">
+    <svg width="17" height="17" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M3.2 4.4a2 2 0 0 1 2-2h7.6a2 2 0 0 1 2 2v5.4a2 2 0 0 1-2 2H8.6l-3.3 2.9v-2.9h-.1a2 2 0 0 1-2-2z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M6.4 6.4h5.2M6.4 8.9h3.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+  </button>
   <button class="data-btn icon-btn" id="settingsBtn" title="Settings" aria-label="Settings">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"
@@ -430,6 +433,23 @@
     <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.8-4.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M2.5 2.5v3.8h3.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
   </button>
 </footer>
+
+<!-- ════════ ASSISTANT (assistant.js): does what a message asks ════════ -->
+<div class="assist-scrim" id="assistScrim"></div>
+<section class="assist-panel" id="assistPanel" role="dialog" aria-label="Assistant" hidden>
+  <header class="assist-head">
+    <span class="assist-title">Assistant</span>
+    <span class="assist-mode" id="assistMode">Quick commands</span>
+    <button class="assist-x" id="assistCloseBtn" title="Close (Esc)" aria-label="Close the assistant">×</button>
+  </header>
+  <div class="assist-log" id="assistLog" aria-live="polite"></div>
+  <form class="assist-form" id="assistForm" autocomplete="off">
+    <textarea class="assist-input" id="assistInput" rows="1" maxlength="600" placeholder="Tell Focus what to do…" aria-label="Message to the assistant" enterkeyhint="send"></textarea>
+    <button class="assist-send" id="assistSendBtn" type="submit" aria-label="Send">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 13V3.5M3.8 7.6L8 3.4l4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  </form>
+</section>
 
 <!-- ════════ ☰ MENU (phone): every tab ════════ -->
 <div class="side-menu-scrim" id="sideMenuScrim"></div>
@@ -478,6 +498,24 @@
         </div>
         <div class="modal-sub">Give each Daily task the time it takes, in the hourglass beside it. Press a list's hourglass to add it to Timers: it counts down the time its unchecked tasks take, one task at a time as you check them off, and Time remaining adds it to your timers.</div>
         <a class="settings-help-link" href="help/#timed-tasks" target="_blank" rel="noopener">How timed tasks work</a>
+      </section>
+
+      <section class="settings-section" data-settings-section="assistant">
+        <div class="modal-sub">Open the assistant with the chat button (or press / on a computer) and tell Focus what to do: “add milk to groceries”, “dentist tuesday 3 to 4”, “spent $12 on lunch”, “what's left today?”. Everything it does shows in its reply, with Undo, and it asks before deleting anything.</div>
+        <div class="settings-view-row">
+          <span class="settings-view-name">Local AI on this device</span>
+          <label class="gcal-toggle">
+            <input type="checkbox" id="assistAiToggle">
+            <span class="gcal-toggle-track"></span>
+          </label>
+        </div>
+        <div class="modal-sub">Understands what the quick commands don't, like “got the dentist next tuesday at 3, remind me to pick up the prescription after”. It downloads a small Qwen3.5 model once and runs it on this device, so your messages never leave it.</div>
+        <div class="assist-sizes" id="assistAiSizes"></div>
+        <div class="theme-bg-status assist-ai-status" id="assistAiStatus"></div>
+        <div class="theme-bg-actions">
+          <button class="modal-file-btn" id="assistAiRemoveBtn" hidden>Remove the download</button>
+        </div>
+        <a class="settings-help-link" href="help/#assistant" target="_blank" rel="noopener">How the assistant works</a>
       </section>
 
       <section class="settings-section" data-settings-section="appearance">

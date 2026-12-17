@@ -41,6 +41,7 @@ import { bindStatic } from './bindings.js';
 import { applyStarterProfile, tourOffer } from './onboarding.js';
 import { overlayInit } from './overlay.js';
 import { openTimedList, setTaskEst, toggleTimedList } from './tasktimes.js';
+import { assistantInit } from './assistant.js';
 
 /* Functions called by inline on…="…" handlers, in index.html and in the HTML the
  * modules render. Module code is not global, so these are the only names put on
@@ -92,6 +93,7 @@ Object.assign(window, {
   calTickNow();
   budgetTickDay();
   const overlay = overlayInit();   // in the desktop app (desktop/): the button and its panel, nothing else
+  assistantInit();                 // the chat button and Settings → Assistant (not in the overlay panel)
 
   /* Everything above was load + normalisation + rollovers, not user
    * edits: take it as the sync baseline so the first autosave (or a

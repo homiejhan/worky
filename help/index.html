@@ -110,6 +110,7 @@
       <li><a href="#lists">Lists and Day by Day</a></li>
       <li><a href="#daily">Daily routines</a></li>
       <li><a href="#timed-tasks">Timed tasks</a></li>
+      <li><a href="#assistant">The assistant</a></li>
       <li><a href="#overlay">On your Mac's screen</a></li>
       <li><a href="#calendar">Calendar and shifts</a></li>
       <li><a href="#google-calendar">Google Calendar and work schedules</a></li>
@@ -209,6 +210,21 @@
         <li><strong>Time remaining</strong> (after you tick <strong>Woke up</strong>) and <strong>est. finish</strong> add the lists in Timers to your timers. A task in two of those lists counts once.</li>
         <li>A list is in Timers on the days it's in Daily. <strong>Reset the day</strong> unchecks its tasks, so all of its time is back. While <a href="#formats">Formats</a> is open, Timers shows only the timers.</li>
         <li>Turning Timed tasks off hides the times and hourglasses, and keeps them for when you turn it on again. The switch, the times and the hourglasses are kept in step on all your devices through <a href="#cloud">cloud sync</a>.</li>
+      </ul>
+    </section>
+
+    <section id="assistant">
+      <h2>The assistant</h2>
+      <p>Press the chat button in the toolbar (or <kbd>/</kbd> on a computer) and tell Focus what to do, in a few words. It does it the way you would on the pages, and says what it did. Every reply has <strong>Undo</strong>, and it asks before deleting anything.</p>
+      <ul>
+        <li><strong>Tasks:</strong> <em>add milk and eggs to groceries</em>, <em>remind me to call mom tomorrow</em> (into Day by Day, on that day), <em>done laundry</em>, <em>uncheck cardio</em>, <em>delete milk from groceries</em>. Daily lists are routines whose tasks change in <a href="#formats">Formats</a>, so the assistant checks them off but doesn't add to them.</li>
+        <li><strong>Calendar:</strong> <em>dentist tuesday 3 to 4</em>, <em>standup tomorrow at 9:30</em>. A time without am or pm is read the usual way: 1 to 6 are afternoon, 7 to 11 morning (<em>dinner at 8</em> is evening). With no end, an event lasts an hour. The calendar keeps the week it shows, so anything further out goes into Day by Day on its day, with its time. With <a href="#google-calendar">Google Calendar</a> connected, a new event goes there too, as one made in the calendar does.</li>
+        <li><strong>Money:</strong> <em>spent $12 on lunch</em> or <em>$4.50 coffee</em> logs a purchase in <a href="#budget">Budget</a> for today and says what's left.</li>
+        <li><strong>Timers:</strong> <em>start study</em>, <em>pause all timers</em>, <em>reset work</em>. With <a href="#timed-tasks">Timed tasks</a>: <em>cardio takes 30 min</em>, <em>add morning to timers</em>.</li>
+        <li><strong>Questions:</strong> <em>what's left today?</em>, <em>what's on my calendar tomorrow?</em>, <em>how much can I spend today?</em>, <em>when will I finish?</em> The answers come from your own lists, calendar and budget: the numbers the pages show.</li>
+        <li><strong>Also:</strong> <em>I'm up</em> ticks Woke up, <em>open budget</em> goes to a page, <em>undo</em> undoes the last thing, and <em>help</em> lists all this. Two requests in one message work too: <em>add soap to groceries and start study</em>.</li>
+        <li><strong>Local AI</strong> (Settings → Assistant) understands messages the quick commands don't, like <em>got the dentist next tuesday at 3, remind me to pick up the prescription after</em>. It downloads a small open model, Qwen3.5, once (<strong>Small</strong>, about 0.6 GB, for a phone; <strong>Better</strong>, about 1.5 GB, for a computer) and runs it on that device: on the graphics chip where the browser has WebGPU, more slowly on the processor where it doesn't. The model only picks which of the things above you meant. Focus checks that against your real lists and timers, works out the dates itself, and shows what it did. It's set on each device by itself, frees its memory after a few minutes unused, and <strong>Remove the download</strong> deletes it.</li>
+        <li>The conversation stays on the page: it isn't saved or synced. What the assistant changes is saved and synced like any other change. It isn't in Focus Overlay's panel.</li>
       </ul>
     </section>
 
@@ -473,7 +489,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"</cod
 
     <section id="privacy">
       <h2>Privacy policy</h2>
-      <p class="updated">Last updated: September 29, 2026</p>
+      <p class="updated">Last updated: December 17, 2026</p>
       <p>This policy explains what data Focus (also called Worky) touches and what happens to it. The short version: your data stays yours, on your device and, if you turn on sync, in your own cloud account. It is used only to show you your own information. Nothing is sold, and there are no ads or analytics.</p>
 
       <h3>Data stored in the app</h3>
@@ -499,6 +515,10 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"</cod
         <li>store that summary, not the emails themselves, with your synced data so you can read it on any device.</li>
       </ul>
       <p>Summaries are generated by an open-source language model that we run ourselves, either on your own computer or on a temporary cloud worker that is discarded after each run. Your email content is not sent to any third-party AI service. Email bodies are processed in memory and are not kept after the summary is produced.</p>
+
+      <h3>The assistant and its local AI</h3>
+      <p>Messages you type to the assistant are read on your device, by Focus's own quick commands or, if you turn on Local AI, by an open-source model (Qwen3.5) that runs in your browser on that device. Messages are not sent to any server or AI service, and the conversation isn't saved or synced. Changes the assistant makes are stored like any other change you make.</p>
+      <p>Local AI is off until you turn it on in Settings → Assistant, on each device separately. Turning it on downloads the model's files from Hugging Face and the software that runs it (Transformers.js and ONNX Runtime) from jsDelivr, once. Like any download, those services see your device's IP address. Nothing you type or store in Focus is sent to them. The files stay in your browser's storage on that device until you press Remove the download, or clear the site's data.</p>
 
       <h3>Google API data</h3>
       <p>Focus's use of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy#additional_requirements_for_specific_api_scopes" target="_blank" rel="noopener">Google API Services User Data Policy</a>, including the Limited Use requirements. Calendar and Gmail data are used only to provide the features you turned on. They are never used for advertising, never sold, and never read by a person except with your explicit permission for support or as required by law.</p>
@@ -526,6 +546,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"</cod
       <ul>
         <li>GitHub hosts the app on GitHub Pages and runs the email digest on GitHub Actions (<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">privacy statement</a>).</li>
         <li>Google provides sign-in and sync through Firebase (<a href="https://firebase.google.com/support/privacy" target="_blank" rel="noopener">Firebase privacy</a>), the Google Calendar and Gmail APIs if you connect them, and the app's fonts through Google Fonts, which your browser loads from Google (<a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google privacy policy</a>).</li>
+        <li>Hugging Face serves the assistant's model and jsDelivr the software that runs it, if you turn on Local AI (<a href="https://huggingface.co/privacy" target="_blank" rel="noopener">Hugging Face privacy policy</a>, <a href="https://www.jsdelivr.com/terms/privacy-policy-jsdelivr-net" target="_blank" rel="noopener">jsDelivr privacy policy</a>).</li>
         <li>Plaid connects bank accounts, if you connect one (<a href="https://plaid.com/legal/#end-user-privacy-policy" target="_blank" rel="noopener">Plaid End User Privacy Policy</a>).</li>
         <li>The bank relay runs on a hosting service, such as Cloudflare Workers, when bank connections are turned on for this copy of Focus (<a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener">Cloudflare privacy policy</a>).</li>
       </ul>

@@ -33,7 +33,7 @@ const ids = new Set([...d.querySelectorAll('[id]')].map(el => el.id));
 
 console.log('\n── 1. Every link from the app lands on a section that exists ──');
 {
-  const SECTIONS = ['start', 'home', 'timers', 'lists', 'daily', 'calendar', 'google-calendar', 'budget',
+  const SECTIONS = ['start', 'home', 'timers', 'lists', 'daily', 'assistant', 'calendar', 'google-calendar', 'budget',
     'cloud', 'bank', 'bank-setup', 'digest', 'formats', 'data', 'privacy'];
   const missing = SECTIONS.filter(id => !ids.has(id));
   eq(missing.join(','), '', `the page has all ${SECTIONS.length} sections`);

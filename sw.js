@@ -8,13 +8,19 @@
    • Google Fonts (CSS + font files): CACHE-FIRST (they never change).
    • Firebase SDK scripts (www.gstatic.com/firebasejs, versioned):
      CACHE-FIRST — immutable, lets cloud sync initialize offline.
+   • The assistant's local AI (js/assistai.js), once it's turned on:
+     Transformers.js from jsDelivr (a pinned version) CACHE-FIRST into
+     `focus-ai`, where Transformers.js keeps the model and its engine.
+     That cache is not this app's version: an update leaves it alone,
+     or the model would download again after every deploy.
    • Everything else (Google Calendar API, Firebase API, OAuth, etc.):
      passed straight through to the network — never cached.
    ════════════════════════════════════════════════════════════ */
 
-const CACHE_VERSION = 'worky-v25';
+const CACHE_VERSION = 'worky-v26';
 const SHELL_CACHE   = `${CACHE_VERSION}-shell`;
 const FONT_CACHE    = `${CACHE_VERSION}-fonts`;
+const AI_CACHE      = 'focus-ai';              // js/assistai.js AI_CACHE: kept across versions
 
 /* Files that make up the app shell. './' covers the GitHub Pages
    directory URL (https://homiejhan.github.io/worky/). Every module in js/
@@ -25,6 +31,10 @@ const SHELL_FILES = [
   './index.html',
   './js/main.js',
   './js/ambient.js',
+  './js/assistai.js',
+  './js/assistant.js',
+  './js/assistdo.js',
+  './js/assistparse.js',
   './js/bank.js',
   './js/bankbudget.js',
   './js/bindings.js',
@@ -80,7 +90,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((k) => !k.startsWith(CACHE_VERSION))
+          .filter((k) => !k.startsWith(CACHE_VERSION) && k !== AI_CACHE)
           .map((k) => caches.delete(k))
       )
     ).then(() => self.clients.claim())
@@ -108,6 +118,13 @@ self.addEventListener('fetch', (event) => {
   // itself is cross-origin non-GET or other hosts → never cached.
   if (url.hostname === 'www.gstatic.com' && url.pathname.startsWith('/firebasejs/')) {
     event.respondWith(cacheFirst(req, FONT_CACHE));
+    return;
+  }
+
+  // Transformers.js for the assistant's local AI (versioned URL) → cache-first,
+  // with the model, so it starts offline too once downloaded.
+  if (url.hostname === 'cdn.jsdelivr.net' && url.pathname.startsWith('/npm/@huggingface/transformers@')) {
+    event.respondWith(cacheFirst(req, AI_CACHE));
     return;
   }
 

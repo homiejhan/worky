@@ -760,6 +760,20 @@ function removePurchase(id) {
   budgetChanged();
 }
 
+/* The assistant's "spent $12 on lunch" (assistdo.js): a purchase today, as if typed
+ * in Budget, and its Undo. */
+export function budgetAddPurchase(title, amount) {
+  const p = { id: purchaseIdCounter++, title: String(title || 'Purchase').trim().slice(0, 60) || 'Purchase', amount: round2(amount) };
+  budget.purchases.push(p);
+  budgetChanged();
+  return p;
+}
+export function budgetRemovePurchase(id) {
+  if (!purchaseById(id)) return false;
+  removePurchase(id);
+  return true;
+}
+
 /* ── bank transactions (the rules are in bankbudget.js) ──
  * bank.js hands over the signed-in account's connections whenever they change:
  * a refresh on this device, or the account's copy changing. Returns false when

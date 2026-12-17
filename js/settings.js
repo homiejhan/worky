@@ -8,6 +8,7 @@ import { renderThemePresets } from './theme.js';
 import { digestOn, digestRenderSettings, digestSetEnabled } from './digest.js';
 import { bankRenderSettings } from './bank.js';
 import { taskTimesOn } from './tasktimes.js';
+import { assistRenderSettings } from './assistant.js';
 
 /* ── Settings ──
  * Master–detail. SETTINGS_SECTIONS drives the section list (#settingsNav);
@@ -21,6 +22,8 @@ const SETTINGS_SECTIONS = [
     icon: '<rect x="2.2" y="2.2" width="4.8" height="4.8" rx="1.3" stroke="currentColor" stroke-width="1.5"/><rect x="9" y="2.2" width="4.8" height="4.8" rx="1.3" stroke="currentColor" stroke-width="1.5"/><rect x="2.2" y="9" width="4.8" height="4.8" rx="1.3" stroke="currentColor" stroke-width="1.5"/><rect x="9" y="9" width="4.8" height="4.8" rx="1.3" stroke="currentColor" stroke-width="1.5"/>' },
   { key: 'timed',      label: 'Timed tasks',     desc: 'Times for Daily tasks',
     icon: '<path d="M4.6 2.2h6.8c0 3-2.5 4-2.5 5.8s2.5 2.8 2.5 5.8H4.6c0-3 2.5-4 2.5-5.8S4.6 5.2 4.6 2.2z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M3.4 1.8h9.2M3.4 14.2h9.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' },
+  { key: 'assistant',  label: 'Assistant',       desc: 'Quick commands and local AI',
+    icon: '<path d="M2.8 4a1.8 1.8 0 0 1 1.8-1.8h6.8A1.8 1.8 0 0 1 13.2 4v4.8a1.8 1.8 0 0 1-1.8 1.8H7.6l-2.9 2.6v-2.6h-.1A1.8 1.8 0 0 1 2.8 8.8z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M5.7 5.7h4.6M5.7 7.9h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' },
   { key: 'appearance', label: 'Appearance',      desc: 'Theme, colors and fonts',
     icon: '<circle cx="8" cy="8" r="5.6" stroke="currentColor" stroke-width="1.5"/><path d="M8 2.4a5.6 5.6 0 0 1 0 11.2z" fill="currentColor"/>' },
   { key: 'gcal',       label: 'Google Calendar', desc: 'See and send events',
@@ -105,6 +108,7 @@ export function renderSettings() {
   if (timed) timed.checked = taskTimesOn;
   bankRenderSettings();
   digestRenderSettings();
+  assistRenderSettings();
   const build = $('appBuildLine');                     // after an update, each device should say the same
   if (build) build.textContent = `This device runs Focus build ${STATE_BUILD}. After an update, every device should show the same number.`;
 }

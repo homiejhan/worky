@@ -9,7 +9,7 @@ function eq(a, b, msg) { ok(a === b, `${msg} (got ${JSON.stringify(a)})`); }
 function boot() { return loadApp(); }
 const activeSections = d => [...d.querySelectorAll('.settings-section.active')].map(s => s.dataset.settingsSection);
 const activeNav = d => [...d.querySelectorAll('.settings-nav-item.active')].map(b => b.dataset.settingsNav);
-const KEYS = 'views,timed,appearance,gcal,bank,sync,digest,help,data';
+const KEYS = 'views,timed,assistant,appearance,gcal,bank,sync,digest,help,data';
 
 (async () => {   // the app boots asynchronously now (ES modules), so the checks run in here
 console.log('\n── 1. Structure: every old control still exists, in exactly one section ──');
@@ -17,7 +17,7 @@ console.log('\n── 1. Structure: every old control still exists, in exactly o
   const { w, d } = await boot();
   d.getElementById('settingsBtn').click();
   ok(d.getElementById('settingsModal').classList.contains('show'), 'gear opens Settings');
-  eq([...d.querySelectorAll('[data-settings-nav]')].map(b => b.dataset.settingsNav).join(','), KEYS, 'nav lists all nine sections');
+  eq([...d.querySelectorAll('[data-settings-nav]')].map(b => b.dataset.settingsNav).join(','), KEYS, 'nav lists all ten sections');
   eq([...d.querySelectorAll('[data-settings-section]')].map(s => s.dataset.settingsSection).join(','), KEYS, 'a pane exists for each nav item');
   const home = {
     settingsViewList: 'views', 'themePresets-s': 'appearance', themeOpenBtn: 'appearance',
@@ -25,6 +25,7 @@ console.log('\n── 1. Structure: every old control still exists, in exactly o
     digestEnabledToggle: 'digest', digestStatusLine: 'digest', digestGithubToken: 'digest', digestGithubSaveBtn: 'digest',
     digestRunSettingsBtn: 'digest', digestOpenRunBtn: 'digest', digestSampleBtn: 'digest', digestClearBtn: 'digest',
     helpOpenLink: 'help', tourReplayBtn: 'help', clearStorageBtn: 'data',
+    assistAiToggle: 'assistant', assistAiSizes: 'assistant', assistAiStatus: 'assistant', assistAiRemoveBtn: 'assistant',
   };
   Object.entries(home).forEach(([id, key]) => {
     const el = d.getElementById(id);
@@ -63,7 +64,7 @@ console.log('\n── 3. Back button + reopen behaviour ──');
   d.getElementById('settingsBtn').click();
   eq(d.getElementById('settingsBox').dataset.stage, 'list', 'reopening starts mobile on the list again');
   eq(activeSections(d).join(','), 'appearance', 'desktop reopens on the last section');
-  eq(d.querySelectorAll('[data-settings-nav]').length, 9, 'nav is not re-rendered/duplicated on reopen');
+  eq(d.querySelectorAll('[data-settings-nav]').length, 10, 'nav is not re-rendered/duplicated on reopen');
 }
 
 console.log('\n── 4. Deep links ──');
