@@ -87,6 +87,7 @@ export function normWords(t) {
   s = s.replace(/(\d{1,2})[:.](\d{2})\b/g, '$1 $2');
   s = s.replace(/(\d)(am|pm)\b/g, '$1 $2');
   s = s.replace(/\bbucks\b/g, 'dollars');
+  s = s.replace(/\bto-(day|morrow|night)\b/g, 'to$1');     // Moonshine's old spelling "to-morrow": the right word
   s = s.replace(/\bstand-up\b/g, 'standup').replace(/\bo'clock\b/g, '');
   s = s.replace(/-/g, ' ');
   s = s.replace(/[^a-z0-9' ]+/g, ' ').replace(/'/g, '');
