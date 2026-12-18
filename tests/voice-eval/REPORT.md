@@ -26,6 +26,16 @@ small analysis noted beside it. Nothing is estimated.
   "9.15"→"9:15" alone takes whisper-small.en from 76.8% to 78.9% strict, and to 90.4%
   ignoring case (analysis below).
 
+## A second, independent run agrees
+
+Another session ran this harness at the same time on its own clips (Kokoro through
+`kokoro-js`, q8, instead of Python Kokoro), and pushed first: `REPORT-kokoro-js.md`,
+`results-kokoro-js.json`, `make_clips.mjs`, `librispeech_clips.py`. Its numbers differ a little
+(different TTS build and noise), but its conclusions match this one: keep Moonshine base for
+the phone, whisper-small.en with q8/q8 for the computer, and fix the dot times and capitals in
+the cleaner first. It did not measure the app's WebGPU Accurate dtype (fp32/q4), which is
+measured here. It also fixed Parakeet's decoding (below).
+
 ## What was run
 
 - **Clips** (`make_clips.py`): the 81 commands in `commands.json`, each spoken by 3 of the 4
@@ -212,6 +222,12 @@ construct from base class` and the output repeats pieces of words: "add milkk to
 were empty. So its 31% WER measures this library's tokenizer fallback, not the model. It is
 not usable in the app with this library version. No model failed to load.
 
+The other run (`REPORT-kokoro-js.md`) found the cause: the pipeline passes the per-frame
+argmax to the tokenizer without merging repeated frames. With a greedy CTC decode added
+(`parakeet-ctc-0.6b-ctcfix` in `transcribe.mjs`, from that run; not run on these clips) it
+measured 17.7% WER and about 68% command accuracy on its clips, still well behind Moonshine
+base and Whisper there, and a 613 MB download.
+
 ## What heardClean and the level raise are worth
 
 - **heardClean**: +3.2 points for Moonshine base (69.4% → 72.6%) and +4.2 for whisper-small.en
@@ -310,3 +326,7 @@ Run one model at a time: the timings assume the CPU is not shared.
 - `summary.json`: per run: dtype, files and bytes, load time, per-condition and per-voice
   WER and accuracy, the 40 most common mistakes; plus `heardRightParsedWrong`.
 - `commands.json`, `common.mjs`, `make_clips.py`, `transcribe.mjs`, `score.mjs`: the harness.
+  `score.mjs` also writes `cmdAccWithFixes` (dot times read as H:MM, case ignored), from the
+  other run.
+- `REPORT-kokoro-js.md`, `results-kokoro-js.json`, `make_clips.mjs`, `librispeech_clips.py`: the
+  other run (kokoro-js clips).

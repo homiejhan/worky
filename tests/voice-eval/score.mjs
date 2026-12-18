@@ -17,6 +17,11 @@ const runKey = r => r.key + (r.level ? '' : ' (no level raise)');
 const want = {};
 for (const c of manifest) if (c.typed) { const p = qp(c.typed, CTX); want[c.id] = JSON.stringify(p && p.actions); }
 const got = text => { try { const p = qp(hc.fn(text), CTX); return JSON.stringify(p && p.actions); } catch (e) { return 'ERR ' + e.message; } };
+/* What two small cleaner fixes would give (not in the app): a time written with a
+ * dot ("3.30", "9.15 a.m.") read as 3:30, and letter case ignored when comparing
+ * (sentence-case models capitalize task names). */
+const dotTime = t => String(t).replace(/\b(\d{1,2})\.(\d{2})\b(?!\s*(?:dollars?|bucks))/gi, (m, h, mm) => (Number(h) <= 12 && Number(mm) < 60 ? `${h}:${mm}` : m));
+const gotFixed = text => { try { const p = qp(hc.fn(dotTime(text)), CTX); return JSON.stringify(p && p.actions); } catch (e) { return 'ERR'; } };
 const gotRaw = text => { const p = qp(text, CTX); return JSON.stringify(p && p.actions); };
 
 const parseMisses = {};      // transcripts whose words were right (normalized) but whose command was wrong
@@ -34,7 +39,7 @@ for (const r of runs) {
       const t = r.clips[c.id];
       if (!t) continue;
       byId[c.id].models[runKey(r)] = { text: t.text, secs: Math.round(t.secs * 1000) / 1000, ...(t.error ? { error: t.error } : {}) };
-      const a = (agg[c.cond] ||= { n: 0, errs: 0, words: 0, cmdN: 0, cmdOk: 0, cmdOkCI: 0, cmdOkRaw: 0, exact: 0, secs: 0, audio: 0 });
+      const a = (agg[c.cond] ||= { n: 0, errs: 0, words: 0, cmdN: 0, cmdOk: 0, cmdOkCI: 0, cmdOkRaw: 0, cmdOkFix: 0, exact: 0, secs: 0, audio: 0 });
       const ref = normWords(c.say), hyp = normWords(t.text);
       const rowOut = byId[c.id].models[runKey(r)];
       if (c.typed) {
@@ -54,16 +59,17 @@ for (const r of runs) {
         if (g === want[c.id]) a.cmdOk++;
         if (g.toLowerCase() === want[c.id].toLowerCase()) a.cmdOkCI++;
         if (gotRaw(t.text) === want[c.id]) a.cmdOkRaw++;
+        if (gotFixed(t.text).toLowerCase() === want[c.id].toLowerCase()) a.cmdOkFix++;
         if (g !== want[c.id] && c.cond !== 'librispeech') s.mistakes.push({ id: c.id, cond: c.cond, ref: c.say, heard: t.text, cleaned: hc.fn(t.text), want: want[c.id], got: g });
       }
     }
     for (const [cond, a] of Object.entries(agg)) {
       s.conds[cond] = { clips: a.n, wer: a.errs / a.words, exact: a.exact / a.n, secsPerClip: a.secs / a.n, rtf: a.secs / a.audio,
-        ...(a.cmdN ? { cmdAcc: a.cmdOk / a.cmdN, cmdAccIgnoringCase: a.cmdOkCI / a.cmdN, cmdAccNoClean: a.cmdOkRaw / a.cmdN, cmdN: a.cmdN, cmdOk: a.cmdOk } : {}) };
+        ...(a.cmdN ? { cmdAcc: a.cmdOk / a.cmdN, cmdAccIgnoringCase: a.cmdOkCI / a.cmdN, cmdAccNoClean: a.cmdOkRaw / a.cmdN, cmdAccWithFixes: a.cmdOkFix / a.cmdN, cmdN: a.cmdN, cmdOk: a.cmdOk } : {}) };
     }
     const all = Object.entries(agg).filter(([k]) => k !== 'librispeech').map(([, a]) => a);
-    const tot = all.reduce((x, a) => ({ errs: x.errs + a.errs, words: x.words + a.words, ok: x.ok + a.cmdOk, okCI: x.okCI + a.cmdOkCI, okRaw: x.okRaw + a.cmdOkRaw, n: x.n + a.cmdN, secs: x.secs + a.secs, clips: x.clips + a.n }), { errs: 0, words: 0, ok: 0, okCI: 0, okRaw: 0, n: 0, secs: 0, clips: 0 });
-    s.commands = { wer: tot.errs / tot.words, cmdAcc: tot.ok / tot.n, cmdAccIgnoringCase: tot.okCI / tot.n, cmdAccNoClean: tot.okRaw / tot.n, secsPerClip: tot.secs / tot.clips, clips: tot.clips };
+    const tot = all.reduce((x, a) => ({ errs: x.errs + a.errs, words: x.words + a.words, ok: x.ok + a.cmdOk, okCI: x.okCI + a.cmdOkCI, okRaw: x.okRaw + a.cmdOkRaw, fix: x.fix + a.cmdOkFix, n: x.n + a.cmdN, secs: x.secs + a.secs, clips: x.clips + a.n }), { errs: 0, words: 0, ok: 0, okCI: 0, okRaw: 0, fix: 0, n: 0, secs: 0, clips: 0 });
+    s.commands = { wer: tot.errs / tot.words, cmdAcc: tot.ok / tot.n, cmdAccIgnoringCase: tot.okCI / tot.n, cmdAccNoClean: tot.okRaw / tot.n, cmdAccWithFixes: tot.fix / tot.n, secsPerClip: tot.secs / tot.clips, clips: tot.clips };
     s.byVoice = Object.fromEntries(Object.entries(byVoice).map(([v, a]) => [v, { clips: a.n, wer: a.errs / a.words, cmdAcc: a.ok / a.n, cmdAccIgnoringCase: a.okCI / a.n, ok: a.ok, okCI: a.okCI, errs: a.errs, words: a.words }]));
     // the most common mistakes: reference -> transcript, counted
     const cnt = {};

@@ -55,6 +55,7 @@
      "cmdAcc": 0.6694214876033058,
      "cmdAccIgnoringCase": 0.768595041322314,
      "cmdAccNoClean": 0.6198347107438017,
+     "cmdAccWithFixes": 0.7933884297520661,
      "cmdN": 121,
      "cmdOk": 81
     },
@@ -67,6 +68,7 @@
      "cmdAcc": 0.6446280991735537,
      "cmdAccIgnoringCase": 0.7355371900826446,
      "cmdAccNoClean": 0.5950413223140496,
+     "cmdAccWithFixes": 0.7603305785123967,
      "cmdN": 121,
      "cmdOk": 78
     },
@@ -79,6 +81,7 @@
      "cmdAcc": 0.6528925619834711,
      "cmdAccIgnoringCase": 0.7603305785123967,
      "cmdAccNoClean": 0.6033057851239669,
+     "cmdAccWithFixes": 0.7768595041322314,
      "cmdN": 121,
      "cmdOk": 79
     },
@@ -597,6 +600,7 @@
     "cmdAcc": 0.6556473829201102,
     "cmdAccIgnoringCase": 0.7548209366391184,
     "cmdAccNoClean": 0.6060606060606061,
+    "cmdAccWithFixes": 0.7768595041322314,
     "secsPerClip": 1.503481017027548,
     "clips": 363
    },
@@ -655,6 +659,7 @@
      "cmdAcc": 0.720164609053498,
      "cmdAccIgnoringCase": 0.8065843621399177,
      "cmdAccNoClean": 0.691358024691358,
+     "cmdAccWithFixes": 0.8065843621399177,
      "cmdN": 243,
      "cmdOk": 175
     },
@@ -667,6 +672,7 @@
      "cmdAcc": 0.7242798353909465,
      "cmdAccIgnoringCase": 0.8065843621399177,
      "cmdAccNoClean": 0.6790123456790124,
+     "cmdAccWithFixes": 0.8065843621399177,
      "cmdN": 243,
      "cmdOk": 176
     },
@@ -679,6 +685,7 @@
      "cmdAcc": 0.720164609053498,
      "cmdAccIgnoringCase": 0.8024691358024691,
      "cmdAccNoClean": 0.6872427983539094,
+     "cmdAccWithFixes": 0.8024691358024691,
      "cmdN": 243,
      "cmdOk": 175
     },
@@ -1194,6 +1201,7 @@
     "cmdAcc": 0.7215363511659808,
     "cmdAccIgnoringCase": 0.8052126200274349,
     "cmdAccNoClean": 0.6858710562414266,
+    "cmdAccWithFixes": 0.8052126200274349,
     "secsPerClip": 0.22167402915637865,
     "clips": 729
    },
@@ -1272,6 +1280,7 @@
      "cmdAcc": 0.7242798353909465,
      "cmdAccIgnoringCase": 0.8065843621399177,
      "cmdAccNoClean": 0.6995884773662552,
+     "cmdAccWithFixes": 0.8065843621399177,
      "cmdN": 243,
      "cmdOk": 176
     },
@@ -1284,6 +1293,7 @@
      "cmdAcc": 0.7283950617283951,
      "cmdAccIgnoringCase": 0.8106995884773662,
      "cmdAccNoClean": 0.6831275720164609,
+     "cmdAccWithFixes": 0.8106995884773662,
      "cmdN": 243,
      "cmdOk": 177
     },
@@ -1296,6 +1306,7 @@
      "cmdAcc": 0.7242798353909465,
      "cmdAccIgnoringCase": 0.8106995884773662,
      "cmdAccNoClean": 0.6995884773662552,
+     "cmdAccWithFixes": 0.8106995884773662,
      "cmdN": 243,
      "cmdOk": 176
     },
@@ -1812,6 +1823,7 @@
     "cmdAcc": 0.7256515775034293,
     "cmdAccIgnoringCase": 0.8093278463648834,
     "cmdAccNoClean": 0.6941015089163237,
+    "cmdAccWithFixes": 0.8093278463648834,
     "secsPerClip": 0.22118844734156376,
     "clips": 729
    },
@@ -1890,6 +1902,7 @@
      "cmdAcc": 0.7283950617283951,
      "cmdAccIgnoringCase": 0.8148148148148148,
      "cmdAccNoClean": 0.691358024691358,
+     "cmdAccWithFixes": 0.8148148148148148,
      "cmdN": 243,
      "cmdOk": 177
     },
@@ -1902,6 +1915,7 @@
      "cmdAcc": 0.7325102880658436,
      "cmdAccIgnoringCase": 0.8148148148148148,
      "cmdAccNoClean": 0.691358024691358,
+     "cmdAccWithFixes": 0.8148148148148148,
      "cmdN": 243,
      "cmdOk": 178
     },
@@ -1914,6 +1928,7 @@
      "cmdAcc": 0.7366255144032922,
      "cmdAccIgnoringCase": 0.8189300411522634,
      "cmdAccNoClean": 0.6995884773662552,
+     "cmdAccWithFixes": 0.8189300411522634,
      "cmdN": 243,
      "cmdOk": 179
     },
@@ -2433,6 +2448,7 @@
     "cmdAcc": 0.7325102880658436,
     "cmdAccIgnoringCase": 0.8161865569272977,
     "cmdAccNoClean": 0.6941015089163237,
+    "cmdAccWithFixes": 0.8161865569272977,
     "secsPerClip": 0.1378510016131687,
     "clips": 729
    },
@@ -2511,6 +2527,7 @@
      "cmdAcc": 0.6419753086419753,
      "cmdAccIgnoringCase": 0.720164609053498,
      "cmdAccNoClean": 0.5761316872427984,
+     "cmdAccWithFixes": 0.7242798353909465,
      "cmdN": 243,
      "cmdOk": 156
     },
@@ -2523,6 +2540,7 @@
      "cmdAcc": 0.6666666666666666,
      "cmdAccIgnoringCase": 0.7448559670781894,
      "cmdAccNoClean": 0.6213991769547325,
+     "cmdAccWithFixes": 0.7448559670781894,
      "cmdN": 243,
      "cmdOk": 162
     },
@@ -2535,6 +2553,7 @@
      "cmdAcc": 0.6460905349794238,
      "cmdAccIgnoringCase": 0.7283950617283951,
      "cmdAccNoClean": 0.5802469135802469,
+     "cmdAccWithFixes": 0.7325102880658436,
      "cmdN": 243,
      "cmdOk": 157
     },
@@ -3052,6 +3071,7 @@
     "cmdAcc": 0.6515775034293553,
     "cmdAccIgnoringCase": 0.7311385459533608,
     "cmdAccNoClean": 0.5925925925925926,
+    "cmdAccWithFixes": 0.7338820301783264,
     "secsPerClip": 0.14171801316735247,
     "clips": 729
    },
@@ -3127,6 +3147,7 @@
      "cmdAcc": 0.34710743801652894,
      "cmdAccIgnoringCase": 0.34710743801652894,
      "cmdAccNoClean": 0.2892561983471074,
+     "cmdAccWithFixes": 0.34710743801652894,
      "cmdN": 121,
      "cmdOk": 42
     },
@@ -3139,6 +3160,7 @@
      "cmdAcc": 0.32231404958677684,
      "cmdAccIgnoringCase": 0.3305785123966942,
      "cmdAccNoClean": 0.23140495867768596,
+     "cmdAccWithFixes": 0.3305785123966942,
      "cmdN": 121,
      "cmdOk": 39
     },
@@ -3151,6 +3173,7 @@
      "cmdAcc": 0.371900826446281,
      "cmdAccIgnoringCase": 0.371900826446281,
      "cmdAccNoClean": 0.30578512396694213,
+     "cmdAccWithFixes": 0.371900826446281,
      "cmdN": 121,
      "cmdOk": 45
     },
@@ -3683,6 +3706,7 @@
     "cmdAcc": 0.34710743801652894,
     "cmdAccIgnoringCase": 0.349862258953168,
     "cmdAccNoClean": 0.27548209366391185,
+    "cmdAccWithFixes": 0.349862258953168,
     "secsPerClip": 0.27156303487878786,
     "clips": 363
    },
@@ -3741,6 +3765,7 @@
      "cmdAcc": 0.757201646090535,
      "cmdAccIgnoringCase": 0.8189300411522634,
      "cmdAccNoClean": 0.7448559670781894,
+     "cmdAccWithFixes": 0.8436213991769548,
      "cmdN": 243,
      "cmdOk": 184
     },
@@ -3753,6 +3778,7 @@
      "cmdAcc": 0.7407407407407407,
      "cmdAccIgnoringCase": 0.7983539094650206,
      "cmdAccNoClean": 0.7160493827160493,
+     "cmdAccWithFixes": 0.8189300411522634,
      "cmdN": 243,
      "cmdOk": 180
     },
@@ -3765,6 +3791,7 @@
      "cmdAcc": 0.7530864197530864,
      "cmdAccIgnoringCase": 0.8148148148148148,
      "cmdAccNoClean": 0.7407407407407407,
+     "cmdAccWithFixes": 0.8353909465020576,
      "cmdN": 243,
      "cmdOk": 183
     },
@@ -4291,6 +4318,7 @@
     "cmdAcc": 0.7503429355281207,
     "cmdAccIgnoringCase": 0.8106995884773662,
     "cmdAccNoClean": 0.7338820301783264,
+    "cmdAccWithFixes": 0.8326474622770919,
     "secsPerClip": 0.5864206957421125,
     "clips": 729
    },
@@ -4369,6 +4397,7 @@
      "cmdAcc": 0.7407407407407407,
      "cmdAccIgnoringCase": 0.8189300411522634,
      "cmdAccNoClean": 0.7242798353909465,
+     "cmdAccWithFixes": 0.8518518518518519,
      "cmdN": 243,
      "cmdOk": 180
     },
@@ -4381,6 +4410,7 @@
      "cmdAcc": 0.7283950617283951,
      "cmdAccIgnoringCase": 0.7942386831275721,
      "cmdAccNoClean": 0.7078189300411523,
+     "cmdAccWithFixes": 0.8106995884773662,
      "cmdN": 243,
      "cmdOk": 177
     },
@@ -4393,6 +4423,7 @@
      "cmdAcc": 0.7325102880658436,
      "cmdAccIgnoringCase": 0.8106995884773662,
      "cmdAccNoClean": 0.7160493827160493,
+     "cmdAccWithFixes": 0.8395061728395061,
      "cmdN": 243,
      "cmdOk": 178
     },
@@ -4915,6 +4946,7 @@
     "cmdAcc": 0.7338820301783264,
     "cmdAccIgnoringCase": 0.8079561042524005,
     "cmdAccNoClean": 0.7160493827160493,
+    "cmdAccWithFixes": 0.8340192043895748,
     "secsPerClip": 0.7239559829094652,
     "clips": 729
    },
@@ -4993,6 +5025,7 @@
      "cmdAcc": 0.71900826446281,
      "cmdAccIgnoringCase": 0.8264462809917356,
      "cmdAccNoClean": 0.6859504132231405,
+     "cmdAccWithFixes": 0.8677685950413223,
      "cmdN": 121,
      "cmdOk": 87
     },
@@ -5005,6 +5038,7 @@
      "cmdAcc": 0.7272727272727273,
      "cmdAccIgnoringCase": 0.8347107438016529,
      "cmdAccNoClean": 0.6611570247933884,
+     "cmdAccWithFixes": 0.8760330578512396,
      "cmdN": 121,
      "cmdOk": 88
     },
@@ -5017,6 +5051,7 @@
      "cmdAcc": 0.7520661157024794,
      "cmdAccIgnoringCase": 0.8512396694214877,
      "cmdAccNoClean": 0.7024793388429752,
+     "cmdAccWithFixes": 0.8925619834710744,
      "cmdN": 121,
      "cmdOk": 91
     },
@@ -5515,6 +5550,7 @@
     "cmdAcc": 0.7327823691460055,
     "cmdAccIgnoringCase": 0.837465564738292,
     "cmdAccNoClean": 0.6831955922865014,
+    "cmdAccWithFixes": 0.8787878787878788,
     "secsPerClip": 1.5677247829917356,
     "clips": 363
    },
@@ -5573,6 +5609,7 @@
      "cmdAcc": 0.7695473251028807,
      "cmdAccIgnoringCase": 0.8765432098765432,
      "cmdAccNoClean": 0.7283950617283951,
+     "cmdAccWithFixes": 0.9094650205761317,
      "cmdN": 243,
      "cmdOk": 187
     },
@@ -5585,6 +5622,7 @@
      "cmdAcc": 0.7695473251028807,
      "cmdAccIgnoringCase": 0.8641975308641975,
      "cmdAccNoClean": 0.720164609053498,
+     "cmdAccWithFixes": 0.897119341563786,
      "cmdN": 243,
      "cmdOk": 187
     },
@@ -5597,6 +5635,7 @@
      "cmdAcc": 0.7654320987654321,
      "cmdAccIgnoringCase": 0.8724279835390947,
      "cmdAccNoClean": 0.7283950617283951,
+     "cmdAccWithFixes": 0.9053497942386831,
      "cmdN": 243,
      "cmdOk": 186
     },
@@ -6110,6 +6149,7 @@
     "cmdAcc": 0.7681755829903978,
     "cmdAccIgnoringCase": 0.8710562414266118,
     "cmdAccNoClean": 0.7256515775034293,
+    "cmdAccWithFixes": 0.9039780521262003,
     "secsPerClip": 1.4029588642277093,
     "clips": 729
    },
@@ -6188,6 +6228,7 @@
      "cmdAcc": 0.7613168724279835,
      "cmdAccIgnoringCase": 0.8724279835390947,
      "cmdAccNoClean": 0.7366255144032922,
+     "cmdAccWithFixes": 0.9053497942386831,
      "cmdN": 243,
      "cmdOk": 185
     },
@@ -6200,6 +6241,7 @@
      "cmdAcc": 0.7654320987654321,
      "cmdAccIgnoringCase": 0.8559670781893004,
      "cmdAccNoClean": 0.7325102880658436,
+     "cmdAccWithFixes": 0.8888888888888888,
      "cmdN": 243,
      "cmdOk": 186
     },
@@ -6212,6 +6254,7 @@
      "cmdAcc": 0.7530864197530864,
      "cmdAccIgnoringCase": 0.8683127572016461,
      "cmdAccNoClean": 0.7242798353909465,
+     "cmdAccWithFixes": 0.9012345679012346,
      "cmdN": 243,
      "cmdOk": 183
     },
@@ -6728,6 +6771,7 @@
     "cmdAcc": 0.7599451303155007,
     "cmdAccIgnoringCase": 0.8655692729766804,
     "cmdAccNoClean": 0.7311385459533608,
+    "cmdAccWithFixes": 0.8984910836762688,
     "secsPerClip": 1.4735904239286697,
     "clips": 729
    },
@@ -6806,6 +6850,7 @@
      "cmdAcc": 0.7272727272727273,
      "cmdAccIgnoringCase": 0.8512396694214877,
      "cmdAccNoClean": 0.6859504132231405,
+     "cmdAccWithFixes": 0.8925619834710744,
      "cmdN": 121,
      "cmdOk": 88
     },
@@ -6818,6 +6863,7 @@
      "cmdAcc": 0.7520661157024794,
      "cmdAccIgnoringCase": 0.8512396694214877,
      "cmdAccNoClean": 0.7107438016528925,
+     "cmdAccWithFixes": 0.8842975206611571,
      "cmdN": 121,
      "cmdOk": 91
     },
@@ -6830,6 +6876,7 @@
      "cmdAcc": 0.7272727272727273,
      "cmdAccIgnoringCase": 0.8347107438016529,
      "cmdAccNoClean": 0.6942148760330579,
+     "cmdAccWithFixes": 0.8760330578512396,
      "cmdN": 121,
      "cmdOk": 88
     },
@@ -7328,6 +7375,7 @@
     "cmdAcc": 0.7355371900826446,
     "cmdAccIgnoringCase": 0.8457300275482094,
     "cmdAccNoClean": 0.696969696969697,
+    "cmdAccWithFixes": 0.8842975206611571,
     "secsPerClip": 2.0810729050688708,
     "clips": 363
    },
@@ -7386,6 +7434,7 @@
      "cmdAcc": 0.6666666666666666,
      "cmdAccIgnoringCase": 0.8189300411522634,
      "cmdAccNoClean": 0.6625514403292181,
+     "cmdAccWithFixes": 0.8271604938271605,
      "cmdN": 243,
      "cmdOk": 162
     },
@@ -7398,6 +7447,7 @@
      "cmdAcc": 0.6995884773662552,
      "cmdAccIgnoringCase": 0.7818930041152263,
      "cmdAccNoClean": 0.6748971193415638,
+     "cmdAccWithFixes": 0.7860082304526749,
      "cmdN": 243,
      "cmdOk": 170
     },
@@ -7410,6 +7460,7 @@
      "cmdAcc": 0.6584362139917695,
      "cmdAccIgnoringCase": 0.8024691358024691,
      "cmdAccNoClean": 0.654320987654321,
+     "cmdAccWithFixes": 0.8065843621399177,
      "cmdN": 243,
      "cmdOk": 160
     },
@@ -7931,6 +7982,7 @@
     "cmdAcc": 0.6748971193415638,
     "cmdAccIgnoringCase": 0.8010973936899863,
     "cmdAccNoClean": 0.663923182441701,
+    "cmdAccWithFixes": 0.8065843621399177,
     "secsPerClip": 0.5145182881742113,
     "clips": 729
    },
