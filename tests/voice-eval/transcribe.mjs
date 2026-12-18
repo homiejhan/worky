@@ -21,6 +21,10 @@ export const MODELS = {
   'whisper-small.en-q8':   { repo: 'onnx-community/whisper-small.en', dtype: { encoder_model: 'q8', decoder_model_merged: 'q8' }, seq2seq: true },
   'distil-small.en':       { repo: 'onnx-community/distil-small.en', dtype: { encoder_model: 'fp32', decoder_model_merged: 'q8' }, seq2seq: true },
   'parakeet-ctc-0.6b':     { repo: 'onnx-community/parakeet-ctc-0.6b-ONNX', dtype: 'q8', seq2seq: false },
+  /* The same model, decoded properly: Transformers.js 4.3.2's pipeline hands the
+   * frame-by-frame argmax to tokenizer.decode without merging repeated frames, so
+   * its words come out stuttered ("breadad"). This merges repeats, drops blanks. */
+  'parakeet-ctc-0.6b-ctcfix': { repo: 'onnx-community/parakeet-ctc-0.6b-ONNX', dtype: 'q8', seq2seq: false, ctcFix: true },
 };
 
 function dirBytes(d) {
@@ -31,6 +35,24 @@ function dirBytes(d) {
     n += e.isDirectory() ? dirBytes(p) : fs.statSync(p).size;
   }
   return n;
+}
+
+/* Greedy CTC: the best token per frame, repeats merged, then the blank removed. */
+async function ctcGreedy(asr, audio) {
+  const inputs = await asr.processor(audio);
+  const { logits } = await asr.model(inputs);
+  const [, frames, vocab] = logits.dims;
+  const data = logits.data;
+  const blank = asr.model.config.pad_token_id ?? vocab - 1;
+  const ids = [];
+  let prev = -1;
+  for (let t = 0; t < frames; t++) {
+    let best = 0, bv = -Infinity;
+    for (let v = 0; v < vocab; v++) { const x = data[t * vocab + v]; if (x > bv) { bv = x; best = v; } }
+    if (best !== prev && best !== blank) ids.push(best);
+    prev = best;
+  }
+  return { text: asr.tokenizer.decode(ids, { skip_special_tokens: true }).trim() };
 }
 
 async function main() {
@@ -71,7 +93,8 @@ async function main() {
     const t = process.hrtime.bigint();
     let text = '', err;
     try {
-      const r = await asr(audio, spec.seq2seq ? { max_new_tokens: Math.max(16, Math.ceil(secs * 8) + 8) } : {});
+      const r = spec.ctcFix ? await ctcGreedy(asr, audio)
+        : await asr(audio, spec.seq2seq ? { max_new_tokens: Math.max(16, Math.ceil(secs * 8) + 8) } : {});
       text = String((r && r.text) || '').replace(/\s+/g, ' ').trim();
     } catch (e) { err = String(e && e.message || e); }
     out.clips[c.id] = { text, secs: Number(process.hrtime.bigint() - t) / 1e9, audioSecs: secs, ...(err ? { error: err } : {}) };
