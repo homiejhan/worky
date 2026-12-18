@@ -268,8 +268,9 @@ function micErrorText(e) {
 }
 function offerVoice() {
   const m = botMsg({});
+  const fast = voicePrefs.size === 'fast';
   fill(m, {
-    lines: [{ kind: 'info', text: `To talk to me, Focus downloads a small speech model once (${VOICE_MODELS[voicePrefs.size].size}) and runs it on this device, so your voice never leaves it. Settings → Assistant has a more accurate one too.` }],
+    lines: [{ kind: 'info', text: `To talk to me, Focus downloads ${fast ? 'a small' : 'an accurate'} speech model once (${VOICE_MODELS[voicePrefs.size].size}) and runs it on this device, so your voice never leaves it. Settings → Assistant has ${fast ? 'a more accurate one' : 'a smaller, quicker one'} too.` }],
     undo: [], choices: [{ label: 'Turn on voice', actions: [{ do: 'voice_on' }] }], confirm: null,
   }, '');
   renderAssistant();

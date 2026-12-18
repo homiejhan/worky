@@ -2,9 +2,13 @@
  * (assistant.js, for spoken messages only). Speech models write numbers as words
  * and mishear short command words, and the quick commands (assistparse.js) want
  * "$12", "3 to 4", "30 min" and "add". So: filler and a "hey Focus" go, number
- * words become digits (money, times and dates too), and the usual mishearings at
- * the start are put right ("at milk to groceries", "check of laundry"). Names are
- * left alone: assistparse.js matches them forgivingly. Pure: no DOM, no state. */
+ * words become digits (money, times and dates too), times written the way Whisper
+ * writes them ("at 3.30", "at 330") become 3:30, and the usual mishearings are put
+ * right ("at milk to groceries", "check of laundry", "mark cardio is done", "add by
+ * a card", "start the work time here"). The capital a speech model gives the first
+ * word goes, as if it had been typed. Names are left alone: assistparse.js matches
+ * them forgivingly. Each fix comes from real transcripts (tests/voice-eval). Pure:
+ * no DOM, no state. */
 
 const SMALL = {
   zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11,
@@ -68,11 +72,17 @@ export function numberWords(text) {
 }
 
 /* Digits read back into the shapes the commands know: money, times, ranges. */
+const NOT_A_TIME = String.raw`(?!\.?\d|\s*(?:dollars?|bucks|cents?|%|percent|minutes?|mins?|hours?|hrs?|seconds?|secs?|people|times|miles|pounds|kg)\b)`;
+const TIME_WORD = '(at|from|until|till|to|by|around|about|between|before|after)';
+const DOT_TIME = new RegExp(String.raw`\b${TIME_WORD}\s+0?(1[0-2]|[1-9])\.([0-5]\d)\b${NOT_A_TIME}`, 'gi');        // "at 3.30"
+const RUN_TIME = new RegExp(String.raw`\b${TIME_WORD}\s+(1[0-2]|[1-9])([0-5]\d)\b${NOT_A_TIME}`, 'gi');            // "at 330"
+const RANGE_END = new RegExp(String.raw`(\d:\d\d(?:\s*[ap]m)?\s+(?:and|to|-)\s+)0?(1[0-2]|[1-9])\.?([0-5]\d)\b${NOT_A_TIME}`, 'gi');   // "3:30 to 430"
+const MONEY_TALK = /^(?:i\s+)?(?:just\s+)?(?:spent|paid|bought|cost|costs|log|logged|charged)\b/i;   // (not "pay rent at 3.30": a reminder)
 function shapes(text) {
-  return text
+  const s = text
     .replace(/\b(\d+)\s*dollars?\s*(?:and\s+)?(\d{1,2})\s*cents?\b/gi, (m, d, c) => `$${d}.${c.padStart(2, '0')}`)
     .replace(/\b(\d+)\s*dollars?\s+(\d{2})\b/gi, (m, d, c) => `$${d}.${c}`)
-    .replace(/\b(\d+)\s*(?:dollars?|bucks|usd)\b/gi, '$$$1')
+    .replace(/\b(\d+(?:\.\d{1,2})?)\s*(?:dollars?|bucks|usd)\b/gi, '$$$1')
     .replace(/\ba\s+(?:dollar|buck)\b/gi, '$$1')
     .replace(/\b(\d{1,2})\s*cents?\b/gi, (m, c) => `$0.${c.padStart(2, '0')}`)
     .replace(/\b(\d{1,2})\s*o['’]?\s?clock\b/gi, '$1')
@@ -80,23 +90,50 @@ function shapes(text) {
     .replace(/\b(1[0-2]|[1-9])\s+(?:oh|o|zero)\s+([1-9])\b/gi, '$1:0$2')                 // "3 oh 5" → 3:05
     .replace(/\b(1[0-2]|[1-9])\s+([1-5]\d)(?=\s*(?:am|pm)\b)/gi, '$1:$2')                 // "3 30 pm" → 3:30 pm
     .replace(/\b(at|from|until|till|to|by|and)\s+(1[0-2]|[1-9])\s+([1-5]\d)\b/gi, '$1 $2:$3');   // "at 9 15" → at 9:15
+  /* Whisper writes "at 3.30", smaller models "at 330": a time when a time word or am/pm
+   * is next to it, and never money ("$3.30", "3.30 dollars", "spent about 3.50") */
+  if (MONEY_TALK.test(s)) return s;
+  return s
+    .replace(DOT_TIME, '$1 $2:$3')
+    .replace(/(^|[^$\d.])\b0?(1[0-2]|[1-9])\.([0-5]\d)(?=\s*(?:am|pm)\b)/gi, '$1$2:$3')
+    .replace(RUN_TIME, '$1 $2:$3')
+    .replace(RANGE_END, '$1$2:$3');
 }
 
-/* The usual mishearings at the start of a command, and filler. */
+/* The usual mishearings, most at the start of a command, and filler. */
+const TIMER_VERB = '(?:start|resume|begin|continue|unpause|pause|stop|reset|restart)';
+const TIME_HEARD = new RegExp(String.raw`^(${TIMER_VERB}\s+.+?)\s+time(?:-o|-own|\s+o|\s+own|\s+here|\s+her|out)([.!]?)$`, 'i');   // "start the work time here"
 function commandWords(text) {
   let s = text.trim();
   for (let k = 0; k < 3; k++) {
-    s = s.replace(/^(?:um+|uh+|er+|erm|hmm+|so|okay|ok|hey|hi|well|alright|all right|right)[,.!]?\s+/i, '')
-      .replace(/^(?:hey\s+|ok\s+|okay\s+)?focus[,.!]?\s+/i, '');
+    s = s.replace(/^(?:um+|uh+|er+|erm|hmm+|so|okay|ok|oh|hey|hi|well|alright|all right|right|also|actually|then|and then|by the way)[,.!]?\s+/i, '')
+      .replace(/^(?:hey\s+|ok\s+|okay\s+)?focus[,.!]?\s+/i, '')
+      .replace(/^and\s+(?=(?:add|put|remind|undo|uncheck|check off|tick off|mark|delete|remove|spent|paid|bought|what|what's|when|how|also|then|by the way)\b)/i, '');   // "and add …", not "add add …"
   }
-  s = s.replace(/[\s,]+(?:please|thanks|thank you)[.!]?$/i, '');
-  if (/^(at|ad|and|odd|had|at a)\s+(?![\d$])\S/i.test(s) && /\s(to|on|in|into|onto)\s/i.test(s)) s = s.replace(/^(at a|at|ad|and|odd|had)\s+/i, 'add ');
-  s = s.replace(/^(check|chick|tick|cross)\s+of\b/i, (m, w) => `${w.toLowerCase() === 'chick' ? 'check' : w} off`)
+  s = s.replace(/[\s,]+(?:please|thanks|thank you)[.!]?$/i, '')
+    .replace(/\bto-(morrow|day|night)\b/gi, 'to$1')                                     // "to-morrow"
+    .replace(/\b(?:to\s?day|today)\s+by\s+day\b/gi, 'to day by day')                    // "add cardio today by day"
+    .replace(/\bpick-?up\b(?=\s+(?!trucks?\b|lines?\b)[a-z])/gi, m => (m[0] === 'P' ? 'Pick up' : 'pick up'))
+    .replace(/\bdr\.?\s+(?=(?:appointment|appt|visit|check-?up)\b)/gi, 'doctor ')
+    .replace(/\bchoose\s?-?day(?=\s+(?:at|from|morning|afternoon|evening|night|noon|\d|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b|[.!?]?$)/gi, 'Tuesday');   // "dentist choose day three to four"
+  if (/^(at|ad|ads|adds|and|odd|had|at a)\s+(?![\d$])\S/i.test(s) && /\s(to|on|in|into|onto)\s/i.test(s)) s = s.replace(/^(at a|at|ads|adds|ad|and|odd|had)\s+/i, 'add ');
+  s = s.replace(/^and\s+(?=(?:start|resume|pause|stop|reset|check|tick|schedule|book|open|show)\b)/i, '');   // "and start the study timer" (with "to …" after it, it was "add": "and book flights to deadlines")
+  s = s.replace(/^and\s+(?=buy\s|by\s+(?:a|an|some|more|new)\s)/i, 'add ')                       // (not "and by the way")
+    .replace(/^((?:add|put)\s+|(?:remind me|i need|need|i have|have|i gotta)\s+to\s+)by\s+(?!the\s+(?:way|end|time)\b)(?=(?:a|an|the|some|more|new|me|tickets?|gifts?|presents?|groceries|food|milk|eggs|bread)\b)/i, '$1buy ')
+    .replace(/^(add|put)\s+(?!.*\s(?:to|on|onto|in|into)\s+(?:the\s+|my\s+)?day by day[.!]?$)(.+?)\s+day by day([.!]?)$/i, '$1 $2 to day by day$3')
+    .replace(/^(check|chick|tick|cross)\s+of\b/i, (m, w) => `${w.toLowerCase() === 'chick' ? 'check' : w} off`)
     .replace(/^(?:on|un|an)\s?check\b/i, 'uncheck')
-    .replace(/^paws\b/i, 'pause')
+    .replace(/^(?:paws|pours|pores|poor'?s)\b/i, 'pause')
     .replace(/^re\s+set\b/i, 'reset')
+    .replace(/^s(?:c?h)edd?u(?:a|e)?le?\b/i, 'schedule')
     .replace(/^remind me too\b/i, 'remind me to')
-    .replace(/^(pause|stop)\s+old\s+(timers?)\b/i, '$1 all $2')
+    .replace(/^(pause|stop)\s+old[\s-]+(timers?)\b/i, '$1 all $2')
+    .replace(/^(?:mark|marc|marks|marked)\s+(.+?)\s+(?:is|was|as|has)\s+(done|complete|completed|finished|not done|undone)([.!]?)$/i, 'mark $1 as $2$3')
+    .replace(/^jim(?=\s+(?:today|tonight|tomorrow|this|next|on|at|from|every|monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues?|wed|thu|thurs?|fri|sat|sun|\d+(?::\d\d)?(?:\s*[ap]\.?m\.?)?)\b)/i, 'gym')   // the gym, before a day or time
+    .replace(TIME_HEARD, '$1 timer$2')
+    .replace(/^(?:a|uh|the)\s+(?=done\s)/i, '')
+    .replace(/^(?:undoed|undone|un do|undue)([.!]?)$/i, 'undo$1')
+    .replace(/^help\s+(?:it|me)([.!?]?)$/i, 'help$1')
     .replace(/^(add|put)(\s+\S.*?)\s+(?:two|too)\s+(?=(?:my\s+|the\s+)?[a-z]+(?:\s+list)?[.!]?$)/i, '$1$2 to ');
   return s;
 }
@@ -109,5 +146,8 @@ export function heardClean(text) {
   if (!/[a-z0-9]/i.test(s)) return '';
   s = commandWords(s);
   s = shapes(numberWords(s));
-  return s.replace(/\s+/g, ' ').replace(/\s+([,.!?])/g, '$1').trim();
+  s = s.replace(/\s+/g, ' ').replace(/\s+([,.!?])/g, '$1').trim();
+  /* The first word's capital is the model's, not yours ("Cardio takes 30 minutes"): it goes.
+   * "I", "I'm" and "ABC" keep theirs. */
+  return /^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s;
 }

@@ -2,10 +2,12 @@
  * (it stops by itself when you go quiet, or when you press it again), a speech
  * model on this device writes it down, and assistant.js sends it like a typed
  * message. Two models, both English: Fast is Moonshine (made for short speech,
- * light enough for a phone), Accurate is Whisper small (gets more words right,
- * heavier). Run by Transformers.js like the local AI (assistai.js): off until it's
- * turned on, on each device by itself, downloaded from Hugging Face once into the
- * same cache. The recording never leaves the device and isn't kept. */
+ * light enough for a phone: a phone starts with it), Accurate is Whisper small
+ * (gets more words right, heavier: a computer starts with it), chosen by measuring
+ * them on spoken commands (tests/voice-eval). Run by Transformers.js like the local
+ * AI (assistai.js): off until it's turned on, on each device by itself, downloaded
+ * from Hugging Face once into the same cache. The recording never leaves the device
+ * and isn't kept. */
 import { isMobileLayout } from './util.js';
 import { aiCacheForget, aiIsDownloadError, aiLib, aiPickDevice, aiProgressAdder, aiReadableError } from './assistai.js';
 
@@ -18,8 +20,8 @@ export const VOICE_MODELS = {
     /* Moonshine writes at most ~6 tokens a second of audio, counted in whole seconds: short commands get room of their own */
     options: secs => ({ max_new_tokens: Math.max(16, Math.ceil(secs * 8) + 8) }),
   },
-  accurate: {
-    id: 'onnx-community/whisper-small.en', label: 'Accurate', size: 'about 0.6 GB', note: 'Gets more words right. Best on a computer.',
+  accurate: {   /* 0.6 GB on the graphics chip; on the processor, 8-bit, 0.25 GB */
+    id: 'onnx-community/whisper-small.en', label: 'Accurate', size: 'up to 0.6 GB', note: 'Gets the most words right. Best on a computer.',
     dtype: { webgpu: { encoder_model: 'fp32', decoder_model_merged: 'q4' }, wasm: { encoder_model: 'q8', decoder_model_merged: 'q8' } },
     options: secs => ({ max_new_tokens: Math.min(96, Math.max(24, Math.ceil(secs * 6) + 12)) }),   // (and no runaway on a long pause)
   },
@@ -40,12 +42,16 @@ let voiceLoading = null;
 let voiceIdleTimer = null;
 const voiceListeners = new Set();
 
+/* Before you choose: Accurate on a computer, Fast on a phone. Measured on 729 spoken
+ * commands (tests/voice-eval/REPORT.md): Whisper small did what was said 96% of the
+ * time, Moonshine 92%, but Whisper ran about 7× slower: likely too slow on a phone. */
+function voiceDefaultSize() { return isMobileLayout() ? 'fast' : 'accurate'; }
 export function voiceLoadPrefs() {
   try {
     const p = JSON.parse(localStorage.getItem(VOICE_PREFS_KEY) || '{}');
-    const size = VOICE_MODELS[p.size] ? p.size : 'fast';
-    voicePrefs = { on: !!p.on, size, ready: p.ready === true ? 'fast' : (VOICE_MODELS[p.ready] ? p.ready : '') };   // (true: before there were two)
-  } catch (e) { voicePrefs = { on: false, size: 'fast', ready: '' }; }
+    const ready = p.ready === true ? 'fast' : (VOICE_MODELS[p.ready] ? p.ready : '');   // (true: before there were two)
+    voicePrefs = { on: !!p.on, size: VOICE_MODELS[p.size] ? p.size : ready || voiceDefaultSize(), ready };   // one downloaded here stays
+  } catch (e) { voicePrefs = { on: false, size: voiceDefaultSize(), ready: '' }; }
   if (!voicePrefs.on) voiceState = 'off';
   else if (voiceState === 'off') voiceState = 'idle';
   return voicePrefs;

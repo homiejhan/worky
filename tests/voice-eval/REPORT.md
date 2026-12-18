@@ -26,7 +26,8 @@ Per-clip transcripts and timings are in `results.json`.
   its WER is higher and it ran 2.3× slower here.
 - **Whatever the model, fix the cleaner first.** The same few cleaner/parser gaps cost every
   model about 8–15 points of command accuracy (see "Why command accuracy tops out at ~76%").
-  Fixing them helps more than any model switch except whisper-small.
+  Fixing them helps more than any model switch except whisper-small. (Done: see "After the
+  cleaner fixes" below.)
 
 **The app's new "Accurate" option** (b696152, which landed while this ran) uses
 whisper-small.en. Its WASM dtype `{ encoder_model: 'q8', decoder_model_merged: 'q8' }` is
@@ -40,6 +41,80 @@ row.
 This CPU is not a phone or a browser. Speeds are relative, for comparing models with each
 other, not what a user will see. WebGPU was not tested, because Node has none here. The
 voices are TTS, not people (see "Limits").
+
+## After the cleaner fixes
+
+The fixes the section "Why command accuracy tops out at ~76%" asks for are now in
+`js/assistheard.js` and `js/assistparse.js`. `rescore.mjs` re-scored the same saved
+transcripts with them (no model re-run). Wrong commands fell by two thirds on Accurate
+(11.9% → 4.0%) and by half on Fast (15.9% → 8.1%):
+
+| Model config | Strict, before → after | Case ignored, before → after | As the app, before → after |
+|---|---|---|---|
+| **whisper-small.en, q8 encoder (Accurate on the processor)** | 75.6% → 89.8% | 86.7% → 95.6% | 88.1% → 96.0% |
+| whisper-small.en, fp32 encoder | 75.9% → 90.4% | 86.6% → 95.7% | 87.7% → 95.9% |
+| whisper-tiny.en | 69.7% → 83.7% | 83.0% → 91.8% | 84.8% → 92.7% |
+| **moonshine-base (Fast on the processor)** | 73.4% → 89.3% | 82.4% → 91.5% | 84.1% → 91.9% |
+| moonshine-base, WebGPU dtype | 72.7% → 88.3% | 81.8% → 90.5% | 83.4% → 90.9% |
+| whisper-base.en, q4 decoder | 75.0% → 86.7% | 81.3% → 90.9% | 83.0% → 91.4% |
+| whisper-base.en | 72.6% → 84.9% | 81.1% → 90.9% | 82.6% → 91.4% |
+| distil-small.en | 70.2% → 82.2% | 79.8% → 87.9% | 82.7% → 89.6% |
+| moonshine-tiny | 66.7% → 80.5% | 74.6% → 81.9% | 76.8% → 83.1% |
+| parakeet-ctc-0.6b, CTC decode fixed | 67.9% → 69.8% | 69.8% → 72.0% | 71.3% → 72.8% |
+
+729 command clips per row. The "before" strict and case-ignored columns are the same numbers
+as in Results, which checks the re-scorer. **As the app** ignores letter case and counts a task
+name that the app would still find the task with (`bestMatch`, the way `js/assistdo.js` finds
+one). For example, "Check off CoolPrayer" still finds "call Priya". Across the 9 models
+(parakeet aside), no clip went from right to wrong on any of the three counts. Clips that went
+from wrong to right: 905 strict, 580 with case ignored, 509 as the app.
+
+What changed, each fix taken from the transcripts above:
+
+- **Times:** "at 3.30", "at 330" and "from 4.30 to 530" are read as 3:30-style times, but
+  only next to a time word or am/pm. Money stays money ("spent 3.50", "$3.30"). "3.30
+  dollars", read as "3.$30" before, is now $3.30.
+- **Capitals:** the capital the model gives the first word goes ("Cardio takes 30 minutes").
+  "I" and all-caps words keep theirs.
+- **Day by Day:** "today by day", and "add cardio day by day" with the "to" lost, mean "to day
+  by day". "to-morrow" and "to-day" are joined up.
+- **Misheard words:**
+  - "add by a …" is "add buy a …"; "and buy …" is "add buy …"; "ads" is "add".
+  - "pickup" and "pick-up" become "pick up"; "Dr. appointment" becomes "doctor appointment";
+    "choose day" becomes Tuesday.
+  - "mark/Marc X is/was/has done" means "mark X as done".
+  - "Jim" first, before a day or time, is the gym. Jim the person, anywhere else, stays.
+  - "Undoed" is undo, "Help it" is help, "A done laundry" is "done laundry".
+- **Lead-ins:** a leading "and", "also", "then" or "by the way" before a command goes.
+  "And add milk to groceries" read as "add add milk" before. An "and" before a verb with "to
+  a list" after it stays the misheard "add" ("and book flights to deadlines", whisper-tiny).
+- **Spending:** "spent about 3.50 on lunch" stays money, not a time. "spent about $12 on
+  lunch" is titled "lunch"; typed or spoken, it was "about on lunch" before.
+- **Timers:**
+  - "the work time here", "time-o" and "time-own" after start/pause/reset mean "timer".
+  - "studying" matches Study, and "working" matches Work. A word plus "ing", "ies", "ers" or
+    "ed" now counts as the word.
+  - "old-timers" means all timers, and "Poor's work" means "pause work".
+
+What's left is mostly real mishearings, many of them names:
+
+- Siobhan, Darnell, Marcus and Priya spelled some other way in a new event or task.
+- "renewed passport", "male the package", "Cole with Priya".
+- "I'm an opposite" for "I'm up", and "And you?" for "undo". Mapping that one to undo
+  would undo things by surprise, so it stays unread.
+- "Stand up" for "Standup": the event is still made, at the right time.
+
+**This is not a held-out test.** The rules were written from these transcripts, mostly from
+whisper-small q8's and moonshine-base's misses. The models nobody looked at gained about as
+much: whisper-tiny +7.9 points, whisper-base +8.8, distil-small +6.9 (as the app). So the
+rules aren't one model's quirks. But these are the same 81 sentences, and new ways of saying
+things will hit misses these don't cover. Section 2c of `tests/test_assistant.js` now runs
+this re-score and fails below 95% (Accurate) or 91% (Fast), so a later change can't quietly
+undo the gain.
+
+**What the app does now:** a computer starts with Accurate (whisper-small.en), a phone with
+Fast (moonshine-base). A device that has already downloaded one keeps it until you choose the
+other in Settings → Assistant.
 
 ## How it was measured
 

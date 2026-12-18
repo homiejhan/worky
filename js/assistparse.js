@@ -274,11 +274,12 @@ function likeness(a, b) {
   return 1 - prev[n] / Math.max(m, n);
 }
 /* A word typed or heard (a) against a word of a name (b): 1 the same, or the
- * start of it ("prod" for "productivity"), or it with an ending ("gyms"); 0.85 a
- * slip of the keys or of the ear ("grocerys", "steady" for "study"); 0 not it
- * ("cardio" isn't "car"). */
+ * start of it ("prod" for "productivity"), or it with an ending ("gyms",
+ * "studying"); 0.85 a slip of the keys or of the ear ("grocerys", "steady" for
+ * "study"); 0 not it ("cardio" isn't "car"). */
 function wordFit(a, b) {
-  if (a === b || (a.length >= 3 && b.startsWith(a)) || (b.length >= 3 && a.startsWith(b) && a.length - b.length <= 2)) return 1;
+  if (a === b || (a.length >= 3 && b.startsWith(a))) return 1;
+  if (b.length >= 3 && a.startsWith(b) && (a.length - b.length <= 2 || /^(?:ing|ies|ers|ed)$/.test(a.slice(b.length)))) return 1;
   if (a.length >= 4 && b.length >= 4 && (likeness(a, b) >= 0.75 || soundKey(a) === soundKey(b))) return 0.85;
   if (a.length >= 3 && b.length >= 3 && /^[a-z]+$/.test(a + b) && soundKey(a).length >= 2 && soundKey(a) === soundKey(b)) return 0.8;   // "jim" heard for "gym"
   return 0;
@@ -436,6 +437,7 @@ function quickParseOne(message, ctx) {
   if (money && (spentVerb.test(bare) || /^(spent|spend|paid|pay|bought|buy|log|logged|expense|purchase|charge)\b/i.test(bare) || /^\$/.test(bare) || /\$\s?[\d.,]+$/.test(bare) || /\b(dollars?|bucks)$/i.test(bare))) {
     let title = money.rest
       .replace(/^(i\s+)?(just\s+)?(spent|spend|paid|pay|bought|buy|logged|log|expense|purchase|charge)\b\s*/i, '')
+      .replace(/^(?:about|around|roughly|like|almost|nearly|approximately|maybe)\s+/i, '')     // "spent about $12 on lunch"
       .replace(/^(on|for|at)\s+/i, '').replace(/\s+(on|for)$/i, '');
     if (/^(an?|the|some)\s+/i.test(title) && title.split(' ').length > 1) title = title.replace(/^(an?|the|some)\s+/i, '');
     return one({ do: 'spend', amount: money.amount, title: cleanText(title) || 'Purchase' });

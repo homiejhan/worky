@@ -85,6 +85,7 @@ const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
     ['schedule dentist tuesday', '[{"do":"add_event","title":"dentist","date":"2026-12-22","start":null,"end":null}]'],
     ['spent $12 on lunch', '[{"do":"spend","amount":12,"title":"lunch"}]'],
     ['spent 30 on gas', '[{"do":"spend","amount":30,"title":"gas"}]'],
+    ['spent about $12 on lunch', '[{"do":"spend","amount":12,"title":"lunch"}]'],
     ['lunch $12', '[{"do":"spend","amount":12,"title":"lunch"}]'],
     ['done laundry', '[{"do":"check_task","task":"laundry","done":true}]'],
     ['laundry is done', '[{"do":"check_task","task":"laundry","done":true}]'],
@@ -116,37 +117,79 @@ const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
   console.log('\n── 2b. What the microphone heard (assistheard.js), and names heard a little wrong ──');
   const H = await import(pathToFileURL(path.join(ROOT, 'js', 'assistheard.js')).href);
   const heardCases = [
-    ['Spent twelve dollars on lunch.', 'Spent $12 on lunch.', '[{"do":"spend","amount":12,"title":"lunch"}]'],
-    ['Spent four dollars and fifty cents on coffee', 'Spent $4.50 on coffee', '[{"do":"spend","amount":4.5,"title":"coffee"}]'],
-    ['Dentist Tuesday three to four.', 'Dentist Tuesday 3 to 4.', '[{"do":"add_event","title":"Dentist","date":"2026-12-22","start":"15:00","end":"16:00"}]'],
-    ['Dentist Tuesday at three thirty p.m.', 'Dentist Tuesday at 3:30 pm', '[{"do":"add_event","title":"Dentist","date":"2026-12-22","start":"15:30","end":null}]'],
-    ['Standup tomorrow at nine fifteen.', 'Standup tomorrow at 9:15.', '[{"do":"add_event","title":"Standup","date":"2026-12-18","start":"09:15","end":null}]'],
-    ["Call mom at five o'clock", 'Call mom at 5', '[{"do":"add_event","title":"Call mom","date":"2026-12-17","start":"17:00","end":null}]'],
-    ['Meeting from two to three thirty pm', 'Meeting from 2 to 3:30 pm', '[{"do":"add_event","title":"Meeting","date":"2026-12-17","start":"14:00","end":"15:30"}]'],
-    ['Cardio takes thirty minutes.', 'Cardio takes 30 minutes.', '[{"do":"set_estimate","task":"Cardio","minutes":30}]'],
+    ['Spent twelve dollars on lunch.', 'spent $12 on lunch.', '[{"do":"spend","amount":12,"title":"lunch"}]'],
+    ['Spent four dollars and fifty cents on coffee', 'spent $4.50 on coffee', '[{"do":"spend","amount":4.5,"title":"coffee"}]'],
+    ['Dentist Tuesday three to four.', 'dentist Tuesday 3 to 4.', '[{"do":"add_event","title":"Dentist","date":"2026-12-22","start":"15:00","end":"16:00"}]'],
+    ['Dentist Tuesday at three thirty p.m.', 'dentist Tuesday at 3:30 pm', '[{"do":"add_event","title":"Dentist","date":"2026-12-22","start":"15:30","end":null}]'],
+    ['Standup tomorrow at nine fifteen.', 'standup tomorrow at 9:15.', '[{"do":"add_event","title":"Standup","date":"2026-12-18","start":"09:15","end":null}]'],
+    ["Call mom at five o'clock", 'call mom at 5', '[{"do":"add_event","title":"Call mom","date":"2026-12-17","start":"17:00","end":null}]'],
+    ['Meeting from two to three thirty pm', 'meeting from 2 to 3:30 pm', '[{"do":"add_event","title":"Meeting","date":"2026-12-17","start":"14:00","end":"15:30"}]'],
+    ['Cardio takes thirty minutes.', 'cardio takes 30 minutes.', '[{"do":"set_estimate","task":"cardio","minutes":30}]'],
     ['Um, add milk to groceries.', 'add milk to groceries.', '[{"do":"add_task","text":"milk","list":"Groceries"}]'],
     ["Hey Focus, what's left today?", "what's left today?", '[{"do":"ask","about":"tasks","date":"2026-12-17"}]'],
     ['At milk to groceries.', 'add milk to groceries.', '[{"do":"add_task","text":"milk","list":"Groceries"}]'],
-    ['Check of laundry.', 'Check off laundry.', '[{"do":"check_task","task":"laundry","done":true}]'],
+    ['Check of laundry.', 'check off laundry.', '[{"do":"check_task","task":"laundry","done":true}]'],
     ['On check gym.', 'uncheck gym.', '[{"do":"check_task","task":"gym","done":false}]'],
     ['Paws all timers.', 'pause all timers.', '[{"do":"timer","timer":"all","op":"pause"}]'],
-    ['Pause old timers.', 'Pause all timers.', '[{"do":"timer","timer":"all","op":"pause"}]'],
-    ['Add eggs two groceries.', 'Add eggs to groceries.', '[{"do":"add_task","text":"eggs","list":"Groceries"}]'],
-    ['Add two eggs to groceries.', 'Add 2 eggs to groceries.', '[{"do":"add_task","text":"2 eggs","list":"Groceries"}]'],
+    ['Pause old timers.', 'pause all timers.', '[{"do":"timer","timer":"all","op":"pause"}]'],
+    ['Add eggs two groceries.', 'add eggs to groceries.', '[{"do":"add_task","text":"eggs","list":"Groceries"}]'],
+    ['Add two eggs to groceries.', 'add 2 eggs to groceries.', '[{"do":"add_task","text":"2 eggs","list":"Groceries"}]'],
     ['Remind me too call mom tomorrow.', 'remind me to call mom tomorrow.', '[{"do":"add_task","text":"call mom","date":"2026-12-18"}]'],
-    ['Doctor December twenty second at ten.', 'Doctor December 22nd at 10.', '[{"do":"add_event","title":"Doctor","date":"2026-12-22","start":"10:00","end":null}]'],
-    ['Spent a dollar on gum', 'Spent $1 on gum', '[{"do":"spend","amount":1,"title":"gum"}]'],
+    ['Doctor December twenty second at ten.', 'doctor December 22nd at 10.', '[{"do":"add_event","title":"Doctor","date":"2026-12-22","start":"10:00","end":null}]'],
+    ['Spent a dollar on gum', 'spent $1 on gum', '[{"do":"spend","amount":1,"title":"gum"}]'],
   ];
   heardCases.forEach(([raw, clean, acts]) => {
     const got = H.heardClean(raw);
     eq(got, clean, `heard “${raw}” → “${clean}”`);
     eq(JSON.stringify((P.quickParse(got, ctx) || {}).actions), acts, `   and it runs`);
   });
-  eq(H.heardClean('Pay rent on the twenty first.'), 'Pay rent on the 21st.', 'an ordinal where it’s a date');
-  eq(H.heardClean('Wait a second'), 'Wait a second', 'but not “a second”');
-  eq(H.heardClean('Add one hundred and twenty push ups to morning'), 'Add 120 push ups to morning', 'one hundred and twenty → 120');
+  eq(H.heardClean('Pay rent on the twenty first.'), 'pay rent on the 21st.', 'an ordinal where it’s a date');
+  eq(H.heardClean('Wait a second'), 'wait a second', 'but not “a second”');
+  eq(H.heardClean('Add one hundred and twenty push ups to morning'), 'add 120 push ups to morning', 'one hundred and twenty → 120');
   eq(H.heardClean('[BLANK_AUDIO]'), '', 'a model’s note about silence is nothing');
-  const tctx = { ...ctx, timers: ['Productivity Timer', 'Study', 'Work'] };
+  const tctx = { ...ctx, lists: [...ctx.lists, { title: 'Deadlines' }], timers: ['Productivity Timer', 'Study', 'Work'] };
+  /* What speech models really wrote, in the eval (tests/voice-eval/results.json) */
+  const realCases = [
+    ['Remind me to pick up Mateo at 3.30.', 'remind me to pick up Mateo at 3:30.', '[{"do":"add_event","title":"Pick up Mateo","date":"2026-12-17","start":"15:30","end":null}]', 'Whisper writes times with a dot'],
+    ['Stand up tomorrow at 915', 'stand up tomorrow at 9:15', '[{"do":"add_event","title":"Stand up","date":"2026-12-18","start":"09:15","end":null}]', 'or with no colon at all'],
+    ['Piano lesson tomorrow from 4.30 to 530', 'piano lesson tomorrow from 4:30 to 5:30', '[{"do":"add_event","title":"Piano lesson","date":"2026-12-18","start":"16:30","end":"17:30"}]', 'both ends of a range'],
+    ['Spent 3.50 on lunch', 'spent 3.50 on lunch', '[{"do":"spend","amount":3.5,"title":"lunch"}]', 'but money stays money'],
+    ['Spent 3.30 dollars at the store', 'spent $3.30 at the store', '[{"do":"spend","amount":3.3,"title":"store"}]', 'cents in dollars too'],
+    ['Cardio takes 30 minutes.', 'cardio takes 30 minutes.', '[{"do":"set_estimate","task":"cardio","minutes":30}]', 'the capital the model gives the first word goes'],
+    ["I'm up.", "I'm up.", '[{"do":"woke_up"}]', '“I” keeps its'],
+    ['Add cardio today by day.', 'add cardio to day by day.', '[{"do":"add_task","text":"cardio"}]', '“today by day” is “to day by day”'],
+    ['Add cardio day by day.', 'add cardio to day by day.', '[{"do":"add_task","text":"cardio"}]', 'and so is “day by day” with the “to” lost'],
+    ['Add by a birthday card for Darnell.', 'add buy a birthday card for Darnell.', '[{"do":"add_task","text":"buy a birthday card for Darnell"}]', '“add by a …” is “buy”'],
+    ['And buy a birthday card for Donnell.', 'add buy a birthday card for Donnell.', '[{"do":"add_task","text":"buy a birthday card for Donnell"}]', '“and buy …” is “add buy …”'],
+    ['Ads submit the grant report to deadlines.', 'add submit the grant report to deadlines.', '[{"do":"add_task","text":"submit the grant report","list":"Deadlines"}]', '“ads” is “add”'],
+    ['Add pick-up dry cleaning to errands.', 'add pick up dry cleaning to errands.', '[{"do":"add_task","text":"pick up dry cleaning","list":"Errands"}]', '“pick-up”/“pickup” is “pick up”'],
+    ['Mark cardio is done.', 'mark cardio as done.', '[{"do":"check_task","task":"cardio","done":true}]', '“mark … is done”'],
+    ['Marc Cardio was done.', 'mark Cardio as done.', '[{"do":"check_task","task":"Cardio","done":true}]', '“Marc … was done”'],
+    ['Start the work time here.', 'start the work timer.', '[{"do":"timer","timer":"Work","op":"start"}]', '“the work time here” is the Work timer'],
+    ['Reset the study time-o.', 'reset the study timer.', '[{"do":"timer","timer":"Study","op":"reset"}]', '“time-o” too'],
+    ['Start studying.', 'start studying.', '[{"do":"timer","timer":"Study","op":"start"}]', '“studying” starts Study'],
+    ['Pause old-timers', 'pause all timers', '[{"do":"timer","timer":"all","op":"pause"}]', '“old-timers” is all timers'],
+    ["Poor's work.", 'pause work.', '[{"do":"timer","timer":"Work","op":"pause"}]', '“Poor’s” is “pause”'],
+    ['Jim tomorrow at 6 a.m.', 'gym tomorrow at 6 am', '[{"do":"add_event","title":"Gym","date":"2026-12-18","start":"06:00","end":null}]', '“Jim” before a day or time is the gym'],
+    ['Lunch with Jim at noon', 'lunch with Jim at noon', '[{"do":"add_event","title":"Lunch with Jim","date":"2026-12-17","start":"12:00","end":null}]', 'but Jim the person stays'],
+    ['Remind me to call Priya to-morrow.', 'remind me to call Priya tomorrow.', '[{"do":"add_task","text":"call Priya","date":"2026-12-18"}]', '“to-morrow”'],
+    ['Dentist choose day three to four.', 'dentist Tuesday 3 to 4.', '[{"do":"add_event","title":"Dentist","date":"2026-12-22","start":"15:00","end":"16:00"}]', '“choose day” is Tuesday'],
+    ['Dr. appointment Wednesday at 11.', 'doctor appointment Wednesday at 11.', '[{"do":"add_event","title":"Doctor appointment","date":"2026-12-23","start":"11:00","end":null}]', '“Dr. appointment”'],
+    ['Undoed', 'undo', '[{"do":"undo"}]', '“Undoed” is undo'],
+    ['And add milk to groceries.', 'add milk to groceries.', '[{"do":"add_task","text":"milk","list":"Groceries"}]', 'a leading “and” goes before a command (not “add add”)'],
+    ['And by the way, add milk to groceries', 'add milk to groceries', '[{"do":"add_task","text":"milk","list":"Groceries"}]', 'and “by the way”'],
+    ['And then start the study timer', 'start the study timer', '[{"do":"timer","timer":"Study","op":"start"}]', 'and “and then”'],
+    ['and book flights to deadlines.', 'add book flights to deadlines.', '[{"do":"add_task","text":"book flights","list":"Deadlines"}]', 'but “and” with “to a list” after it was “add”'],
+    ['Spent about 3.50 on lunch', 'spent about 3.50 on lunch', '[{"do":"spend","amount":3.5,"title":"lunch"}]', '“about 3.50”, spent, is money, not a time'],
+    ['Pay rent at 3.30', 'pay rent at 3:30', '[{"do":"add_event","title":"Pay rent","date":"2026-12-17","start":"15:30","end":null}]', 'but “pay rent at 3.30” is a time'],
+    ['Remind me to choose day for the party', 'remind me to choose day for the party', '[{"do":"add_task","text":"choose day for the party"}]', '“choose day” stays when it isn’t a day'],
+    ['Jim Montgomery tomorrow at 3', 'jim Montgomery tomorrow at 3', '[{"do":"add_event","title":"Jim Montgomery","date":"2026-12-18","start":"15:00","end":null}]', 'and Jim with a surname is Jim'],
+  ];
+  realCases.forEach(([raw, clean, acts, why]) => {
+    const got = H.heardClean(raw);
+    eq(got, clean, `${why}: “${raw}” → “${clean}”`);
+    eq(JSON.stringify((P.quickParse(got, tctx) || {}).actions), acts, `   and it runs`);
+  });
   eq(JSON.stringify(P.quickParse(H.heardClean('Start the steady timer.'), tctx).actions), '[{"do":"timer","timer":"Study","op":"start"}]', '“steady” heard for Study starts Study');
   ok(P.matchScore('grocery', 'Groceries') === 1, '“grocery” is Groceries');
   ok(P.matchScore('grocerys', 'Groceries') >= P.MATCH_MIN, '“grocerys” too');
@@ -156,6 +199,30 @@ const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
   ok(P.matchScore('prod', 'Productivity Timer') >= P.MATCH_MIN, '“prod”, the start of it');
   ok(P.matchScore('cardio', 'Car wash') < P.MATCH_MIN, 'but “cardio” is not “Car wash” (it only starts like it)');
   ok(P.matchScore('eggs', 'Errands') < P.MATCH_MIN && P.matchScore('milk', 'Groceries') < P.MATCH_MIN, 'and unrelated words stay unrelated');
+  ok(P.matchScore('studying', 'Study') >= 0.95 && P.matchScore('working', 'Work') >= 0.95, '“studying” is Study, “working” is Work');
+
+  console.log('\n── 2c. What the speech models really wrote (tests/voice-eval/results.json) ──');
+  const evalPath = path.join(ROOT, 'tests', 'voice-eval', 'results.json');
+  if (fs.existsSync(evalPath)) {
+    const R = JSON.parse(fs.readFileSync(evalPath, 'utf8'));
+    const ectx = { now, lists: [{ title: 'Groceries' }, { title: 'Errands' }, { title: 'Deadlines' }, { title: 'Morning', daily: true }], timers: ['Productivity Timer', 'Study', 'Work'] };
+    const acts = s => (P.quickParse(s, ectx) || {}).actions || null;
+    const known = [...new Set(R.clips.filter(c => c.typed).flatMap(c => acts(c.typed) || []).filter(a => a.task).map(a => a.task))];
+    /* as the app takes it: letter case aside, and a task found by its name the way assistdo.js finds one */
+    const asApp = a => JSON.stringify(a && a.map(x => (x.task ? { ...x, task: (P.bestMatch(x.task, known, n => n) || { item: x.task }).item } : x))).toLowerCase();
+    const score = model => {
+      let n = 0, right = 0;
+      for (const c of R.clips) {
+        if (!c.typed || !c.models[model]) continue;
+        n++;
+        if (asApp(acts(H.heardClean(c.models[model].text || ''))) === asApp(acts(c.typed))) right++;
+      }
+      return { n, pct: n ? 100 * right / n : 0 };
+    };
+    const acc = score('whisper-small.en-q8'), fast = score('moonshine-base-wasm');
+    ok(acc.n === 729 && acc.pct >= 95, `Accurate (Whisper small): ${acc.pct.toFixed(1)}% of ${acc.n} spoken commands do what was said`);
+    ok(fast.n === 729 && fast.pct >= 91, `Fast (Moonshine base): ${fast.pct.toFixed(1)}% of ${fast.n}`);
+  } else ok(false, 'the eval’s transcripts are in tests/voice-eval/results.json');
 
   console.log('\n── 3. The panel ──');
   const deleted = [];
@@ -523,7 +590,7 @@ const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
     await until(() => vw.eval(`budget.purchases.some(p => p.title === 'Lunch')`));
     ok(vw.eval(`budget.purchases.some(p => p.title === 'Lunch' && p.amount === 12)`), '“twelve dollars”, said, logs $12');
     const said = [...vd.querySelectorAll('#assistLog .assist-msg.me')].pop();
-    ok(/Spent \$12 on lunch/.test(text(said)) && said.getAttribute('title') === 'Heard: Spent twelve dollars on lunch.', 'the message shows it tidied, with what was heard on it');
+    ok(/spent \$12 on lunch/.test(text(said)) && said.getAttribute('title') === 'Heard: Spent twelve dollars on lunch.', 'the message shows it tidied, with what was heard on it');
     ok(given && Math.abs(given[100] - 0.9) < 1e-6, 'a quiet recording is raised to a steady level before the model hears it');
     eq(vw.voiceLevel(new Float32Array([0.6, -0.7])).join(), new Float32Array([0.6, -0.7]).join(), 'a recording loud enough is left as it is');
     ok(Math.abs(vw.voiceLevel(new Float32Array([0.01]))[0] - 0.2) < 1e-6, 'and a very faint one is raised at most 20 times (not all its noise up to full)');
@@ -531,6 +598,23 @@ const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
 
     const r = await vw.voiceResample(new Float32Array(48000).fill(0.5), 48000);
     ok(r.length === 16000 && Math.abs(r[8000] - 0.5) < 1e-6, 'a 48 kHz recording comes down to 16 kHz (the way without Web Audio)');
+
+    /* The model a device starts with, before anyone chooses (tests/voice-eval measured both) */
+    const startsWith = (saved, mobile) => {
+      vw.eval(`isMobileLayout = () => ${mobile}`);
+      if (saved) vw.localStorage.setItem('focus-assistant-voice', JSON.stringify(saved));
+      else vw.localStorage.removeItem('focus-assistant-voice');
+      return vw.voiceLoadPrefs().size;
+    };
+    eq(startsWith(null, false), 'accurate', 'a computer starts with Accurate');
+    eq(startsWith(null, true), 'fast', 'a phone with Fast');
+    eq(startsWith({ on: true, ready: true }, false), 'fast', 'a computer that downloaded Fast before keeps it (nothing big downloads by surprise)');
+    eq(startsWith({ on: true, ready: 'fast' }, false), 'fast', '…however that was saved');
+    eq(startsWith({ on: true, size: 'fast', ready: '' }, false), 'fast', 'and a choice stays a choice');
+    startsWith(null, false);
+    mic.click();
+    const offerA = [...vd.querySelectorAll('#assistLog .assist-msg.bot')].pop();
+    ok(/downloads an accurate speech model once \(up to 0\.6 GB\)/.test(text(offerA)) && /a smaller, quicker one/.test(text(offerA)), 'on a computer the offer is for Accurate, and says how big it is');
     eq(V.errors.length, 0, 'no uncaught errors');
   }
 

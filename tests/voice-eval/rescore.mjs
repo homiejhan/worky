@@ -1,0 +1,54 @@
+/* Re-scores the saved transcripts (results.json) with the app's cleaner and quick
+ * commands as they are now: no model runs, nothing downloads, a second or two.
+ * Run it after changing js/assistheard.js or js/assistparse.js.
+ *
+ *   node tests/voice-eval/rescore.mjs                 # every model
+ *   node tests/voice-eval/rescore.mjs whisper-small.en-q8   # …and that model's misses
+ *   FOCUS_ROOT=<another checkout> node …/rescore.mjs  # another copy of the app's js/
+ *
+ * Command accuracy three ways, per model (729 command clips each):
+ *   strict      the actions JSON-equal to the typed form's (score.mjs's column);
+ *   case-blind  the same with letter case ignored;
+ *   as the app  case ignored, and a task name counts when the app would find the
+ *               right task with it (bestMatch, as js/assistdo.js finds one, among the
+ *               task names the commands use: "Check off CoolPrayer" finds "call Priya"). */
+import fs from 'fs';
+import path from 'path';
+import { pathToFileURL } from 'url';
+import { CTX, HERE, ROOT } from './common.mjs';
+
+const show = process.argv[2];
+const P = await import(pathToFileURL(path.join(ROOT, 'js', 'assistparse.js')).href);
+const H = await import(pathToFileURL(path.join(ROOT, 'js', 'assistheard.js')).href);
+const R = JSON.parse(fs.readFileSync(path.join(HERE, 'results.json'), 'utf8'));
+
+const parse = t => { try { const p = P.quickParse(t, CTX); return p ? p.actions : null; } catch (e) { return `ERR ${e.message}`; } };
+const known = [...new Set(R.clips.filter(c => c.typed).flatMap(c => parse(c.typed) || []).filter(a => a && a.task).map(a => a.task))];
+const asApp = acts => JSON.stringify(Array.isArray(acts)
+  ? acts.map(a => (a.task ? { ...a, task: (P.bestMatch(a.task, known, x => x) || { item: a.task }).item } : a))
+  : acts).toLowerCase();
+
+const stats = {}, misses = {};
+for (const c of R.clips) {
+  if (!c.typed) continue;                                  // (LibriSpeech clips aren't commands)
+  const wantActs = parse(c.typed), want = JSON.stringify(wantActs);
+  for (const [m, r] of Object.entries(c.models)) {
+    if (/no level|parakeet-ctc-0\.6b$/.test(m)) continue; // (the level check and the broken decode)
+    const gotActs = parse(H.heardClean(r.text || '')), got = JSON.stringify(gotActs);
+    const s = stats[m] = stats[m] || { n: 0, strict: 0, caseBlind: 0, asApp: 0 };
+    s.n++;
+    if (got === want) s.strict++;
+    if (got.toLowerCase() === want.toLowerCase()) s.caseBlind++;
+    if (asApp(gotActs) === asApp(wantActs)) s.asApp++;
+    else if (m === show) (misses[c.typed] = misses[c.typed] || []).push(`${JSON.stringify(r.text)} → ${got}`);
+  }
+}
+const pct = (a, n) => `${(100 * a / n).toFixed(1)}%`;
+console.log('| Model config | Strict | Case ignored | As the app | Clips |\n|---|---|---|---|---|');
+for (const [m, s] of Object.entries(stats).sort((a, b) => b[1].asApp - a[1].asApp)) {
+  console.log(`| ${m} | ${pct(s.strict, s.n)} | ${pct(s.caseBlind, s.n)} | ${pct(s.asApp, s.n)} | ${s.n} |`);
+}
+for (const [typed, v] of Object.entries(misses)) {
+  console.log(`\n${typed}  [${v.length} of 9]`);
+  [...new Set(v)].slice(0, 3).forEach(x => console.log(`    ${x}`));
+}
