@@ -28,6 +28,15 @@ Per-clip transcripts and timings are in `results.json`.
   model about 8–15 points of command accuracy (see "Why command accuracy tops out at ~76%").
   Fixing them helps more than any model switch except whisper-small.
 
+**The app's new "Accurate" option** (b696152, which landed while this ran) uses
+whisper-small.en. Its WASM dtype `{ encoder_model: 'q8', decoder_model_merged: 'q8' }` is
+exactly the config measured here. Its WebGPU dtype `{ encoder_model: 'fp32',
+decoder_model_merged: 'q4' }` (about 0.6 GB) was **not** measured. The fp32 encoder scored
+the same as q8 on CPU (3.4% against 3.6% clean WER). On whisper-base, the q4 decoder was
+about the same as q8 (6.3% against 6.1% WER on commands). So the WebGPU config is likely
+similar, but that is an inference, not a measurement. Its "Fast" option is the moonshine-base
+row.
+
 This CPU is not a phone or a browser. Speeds are relative, for comparing models with each
 other, not what a user will see. WebGPU was not tested, because Node has none here. The
 voices are TTS, not people (see "Limits").
