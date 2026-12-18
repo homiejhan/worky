@@ -429,7 +429,7 @@ const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
     vw.assistantOpen();
     mic.click();
     const offer = [...vd.querySelectorAll('#assistLog .assist-msg.bot')].pop();
-    ok(/downloads a small speech model once \(about 0\.1 GB\)/.test(text(offer)) && /never leaves/.test(text(offer)), 'voice off: the first press says what turning it on means');
+    ok(/downloads a small speech model once \(about 0\.15 GB\)/.test(text(offer)) && /never leaves/.test(text(offer)), 'voice off: the first press says what turning it on means');
 
     let heard = 'add milk to groceries';
     const lengths = [];
@@ -492,7 +492,18 @@ const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
 
     vw.openSettings('assistant');
     ok(vd.getElementById('assistVoiceToggle').checked, 'Settings → Assistant has voice on');
-    ok(/Ready\. Runs on this device's graphics chip/.test(text(vd.getElementById('assistVoiceStatusS'))), 'ready, on the graphics chip');
+    ok(/Ready: Fast\. Runs on this device's graphics chip/.test(text(vd.getElementById('assistVoiceStatusS'))), 'ready (Fast), on the graphics chip');
+    const sizeBtns = [...vd.querySelectorAll('#assistVoiceSizes [data-voice-size]')];
+    eq(sizeBtns.map(b => b.dataset.voiceSize).join(), 'fast,accurate', 'two speech models to choose from: Fast and Accurate');
+    ok(sizeBtns[0].classList.contains('active'), 'Fast is the one in use');
+    const askedFor = [];
+    vw.voiceLoader = async (onProgress, size) => { askedFor.push(size); return { device: 'webgpu', transcribe: async () => heard, dispose: async () => {} }; };
+    sizeBtns[1].click();
+    await until(() => askedFor.length && vw.eval('voiceState') === 'ready');
+    eq(askedFor.join(), 'accurate', 'choosing Accurate loads Whisper small instead');
+    eq(JSON.parse(vw.localStorage.getItem('focus-assistant-voice')).size, 'accurate', 'kept for this device');
+    ok(/Ready: Accurate/.test(text(vd.getElementById('assistVoiceStatusS'))), 'and Settings says which is ready');
+    eq(vw.eval('VOICE_MODELS.accurate.id'), 'onnx-community/whisper-small.en', 'Accurate is Whisper small (English)');
     vw.eval('aiPrefs.on = true');                          // Local AI in use too: its engine must stay
     vd.getElementById('assistVoiceRemoveBtn').click();
     await until(() => !vw.eval('voicePrefs.on'));

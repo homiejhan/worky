@@ -1,20 +1,35 @@
 /* assistvoice.js — Talking to the assistant. The microphone records what you say
- * (it stops by itself when you go quiet, or when you press it again), a small
- * speech model on this device writes it down, and assistant.js sends it like a
- * typed message. The model is Moonshine (English, made for short speech), run by
- * Transformers.js like the local AI (assistai.js): off until it's turned on, on
- * each device by itself, downloaded from Hugging Face once into the same cache.
- * The recording never leaves the device and isn't kept. */
+ * (it stops by itself when you go quiet, or when you press it again), a speech
+ * model on this device writes it down, and assistant.js sends it like a typed
+ * message. Two models, both English: Fast is Moonshine (made for short speech,
+ * light enough for a phone), Accurate is Whisper small (gets more words right,
+ * heavier). Run by Transformers.js like the local AI (assistai.js): off until it's
+ * turned on, on each device by itself, downloaded from Hugging Face once into the
+ * same cache. The recording never leaves the device and isn't kept. */
 import { isMobileLayout } from './util.js';
 import { aiCacheForget, aiIsDownloadError, aiLib, aiPickDevice, aiProgressAdder, aiReadableError } from './assistai.js';
 
-export const VOICE_MODEL = { id: 'onnx-community/moonshine-base-ONNX', size: 'about 0.1 GB' };
+/* dtype per device as in Transformers.js's own demos (moonshine-web, realtime-whisper-webgpu):
+ * the encoder in full precision, the decoder 4-bit on the graphics chip, 8-bit on the processor. */
+export const VOICE_MODELS = {
+  fast: {
+    id: 'onnx-community/moonshine-base-ONNX', label: 'Fast', size: 'about 0.15 GB', note: 'Quick, and light enough for a phone.',
+    dtype: { webgpu: { encoder_model: 'fp32', decoder_model_merged: 'q4' }, wasm: { encoder_model: 'fp32', decoder_model_merged: 'q8' } },
+    /* Moonshine writes at most ~6 tokens a second of audio, counted in whole seconds: short commands get room of their own */
+    options: secs => ({ max_new_tokens: Math.max(16, Math.ceil(secs * 8) + 8) }),
+  },
+  accurate: {
+    id: 'onnx-community/whisper-small.en', label: 'Accurate', size: 'about 0.6 GB', note: 'Gets more words right. Best on a computer.',
+    dtype: { webgpu: { encoder_model: 'fp32', decoder_model_merged: 'q4' }, wasm: { encoder_model: 'q8', decoder_model_merged: 'q8' } },
+    options: secs => ({ max_new_tokens: Math.min(96, Math.max(24, Math.ceil(secs * 6) + 12)) }),   // (and no runaway on a long pause)
+  },
+};
 const VOICE_PREFS_KEY = 'focus-assistant-voice';
 const RATE = 16000;                          // what the model listens at
 let VOICE_IDLE_MS = 10 * 60 * 1000;          // unloaded after this long unused (a phone: 3 minutes)
 
-/* This device's choice: { on, ready: it has loaded here before } */
-export let voicePrefs = { on: false, ready: false };
+/* This device's choice: { on, size: fast/accurate, ready: the size that has loaded here before } */
+export let voicePrefs = { on: false, size: 'fast', ready: '' };
 /* off · idle (on, not loaded) · loading · ready · error */
 export let voiceState = 'off';
 export let voiceProgress = { loaded: 0, total: 0 };
@@ -28,8 +43,9 @@ const voiceListeners = new Set();
 export function voiceLoadPrefs() {
   try {
     const p = JSON.parse(localStorage.getItem(VOICE_PREFS_KEY) || '{}');
-    voicePrefs = { on: !!p.on, ready: !!p.ready };
-  } catch (e) { voicePrefs = { on: false, ready: false }; }
+    const size = VOICE_MODELS[p.size] ? p.size : 'fast';
+    voicePrefs = { on: !!p.on, size, ready: p.ready === true ? 'fast' : (VOICE_MODELS[p.ready] ? p.ready : '') };   // (true: before there were two)
+  } catch (e) { voicePrefs = { on: false, size: 'fast', ready: '' }; }
   if (!voicePrefs.on) voiceState = 'off';
   else if (voiceState === 'off') voiceState = 'idle';
   return voicePrefs;
@@ -44,16 +60,13 @@ export function voiceSupported() {
 }
 
 /* ── the speech model ── */
-const DTYPES = {
-  webgpu: { encoder_model: 'fp32', decoder_model_merged: 'q4' },
-  wasm:   { encoder_model: 'fp32', decoder_model_merged: 'q8' },
-};
 /* The engine: transcribe(Float32Array at 16 kHz) → the words. */
-async function loadVoiceEngine(onProgress) {
+async function loadVoiceEngine(onProgress, size) {
   const T = await aiLib();
+  const M = VOICE_MODELS[size] || VOICE_MODELS.fast;
   let device = await aiPickDevice();
   const progress_callback = aiProgressAdder(onProgress);
-  const make = dev => T.pipeline('automatic-speech-recognition', VOICE_MODEL.id, { device: dev, dtype: DTYPES[dev], progress_callback });
+  const make = dev => T.pipeline('automatic-speech-recognition', M.id, { device: dev, dtype: M.dtype[dev], progress_callback });
   let asr;
   try {
     try { asr = await make(device); }
@@ -67,10 +80,7 @@ async function loadVoiceEngine(onProgress) {
   return {
     device,
     async transcribe(audio) {
-      const secs = audio.length / RATE;
-      /* Moonshine writes at most ~6 tokens a second of audio, counted in whole
-       * seconds: short commands get room of their own */
-      const out = await asr(audio, { max_new_tokens: Math.max(16, Math.ceil(secs * 8) + 8) });
+      const out = await asr(audio, M.options(audio.length / RATE));
       return String((out && out.text) || '').replace(/\s+/g, ' ').trim();
     },
     async dispose() { try { await asr.dispose(); } catch (e) {} },
@@ -82,17 +92,19 @@ export function voiceEnsure() {
   if (!voicePrefs.on) return Promise.reject(new Error('Voice is off'));
   if (voiceEngine) { voiceTouch(); return Promise.resolve(voiceEngine); }
   if (voiceLoading) return voiceLoading;
+  const size = voicePrefs.size;
   voiceState = 'loading'; voiceError = ''; voiceProgress = { loaded: 0, total: 0 };
   voiceEmit();
   try { navigator.storage?.persist?.(); } catch (e) {}
-  voiceLoading = voiceLoader(p => { voiceProgress = p; voiceEmit(); })
+  voiceLoading = voiceLoader(p => { voiceProgress = p; voiceEmit(); }, size)
     .then(engine => {
       voiceLoading = null;
       if (!voicePrefs.on) { engine.dispose(); throw new Error('Voice is off'); }
+      if (voicePrefs.size !== size) { engine.dispose(); return voiceEnsure(); }   // the other size was chosen meanwhile
       voiceEngine = engine;
       voiceDevice = engine.device || '';
       voiceState = 'ready';
-      if (!voicePrefs.ready) { voicePrefs.ready = true; voiceSavePrefs(); }
+      if (voicePrefs.ready !== size) { voicePrefs.ready = size; voiceSavePrefs(); }
       voiceTouch();
       voiceEmit();
       return engine;
@@ -126,14 +138,20 @@ export function voiceSetOn(on) {
   voiceEmit();
   voiceEnsure().catch(() => {});
 }
-/* Deletes the speech model from this device and turns voice off. keepEngine: the
+export function voiceSetSize(size) {
+  if (!VOICE_MODELS[size] || size === voicePrefs.size) return;
+  voicePrefs.size = size;
+  voiceSavePrefs();
+  voiceUnload().then(() => { if (voicePrefs.on) voiceEnsure().catch(() => {}); });
+}
+/* Deletes the speech models from this device and turns voice off. keepEngine: the
  * local AI still uses Transformers.js and its runtime. */
 export async function voiceRemoveDownload(keepEngine = false) {
-  voicePrefs = { on: false, ready: false };
+  voicePrefs = { on: false, size: voicePrefs.size, ready: '' };
   voiceSavePrefs();
   await voiceUnload();
   voiceState = 'off'; voiceError = '';
-  await aiCacheForget([VOICE_MODEL.id], !keepEngine);
+  await aiCacheForget(Object.values(VOICE_MODELS).map(m => m.id), !keepEngine);
   voiceEmit();
 }
 /* Quiet speech brought up to a steady level (at most 20 times louder): speech
