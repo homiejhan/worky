@@ -1,128 +1,312 @@
 # Voice input: speech-to-text model eval
 
-**Status: not measured.** No speech model and no TTS voice could be downloaded in this
-session, so there are **no WER, command-accuracy or speed numbers** here, and no
-recommendation based on measurement. This page says exactly what blocked the run, what
-was checked, and how to run the harness where downloads work. No numbers below are
-guesses. Every one was either listed by the Hugging Face API or produced by a script in
-this folder.
+**Status: measured** (2026-12-18), on CPU only: onnxruntime-node through Transformers.js 4.3.2,
+4 cores, no GPU. Speeds are this machine's, not a phone's or a browser's; a browser with
+WebGPU will be faster for the larger models, and a phone slower. Every number below comes
+from `summary.json` / `results.json` in this folder (produced by `score.mjs`) or from the
+small analysis noted beside it. Nothing is estimated.
 
-## What blocked it
+## Short answer
 
-The session's network allows `huggingface.co` and the package registries. Hugging Face
-serves every model **weight** file (anything stored with LFS/Xet: all `.onnx` files and
-Kokoro's `.pth`) from other hosts, and the proxy refused both:
+- **Fast (phone): keep Moonshine base** (`onnx-community/moonshine-base-ONNX`). It is the
+  quickest model that is still usable (0.14–0.22 s per clip here, 127–157 MB) and scores level
+  with whisper-base on the commands (80.9–81.6% ignoring case vs 80.8–81.1%) at 3–5× the
+  speed. Moonshine tiny is smaller but drops short commands entirely (60 empty transcripts
+  of 729: "undo", "I'm up", "I did my stretch").
+- **Accurate (computer): keep whisper-small.en.** It is clearly the most accurate: 3.5% WER
+  vs 5.6% for Moonshine base, and 87.1% command accuracy ignoring case vs 80.9%. Its biggest
+  gains are task names (93% vs 75% of add-task commands right). Of the two dtypes the app
+  uses, the **WASM one (encoder q8, decoder q8) is as accurate as the WebGPU one (fp32/q4)
+  and is 252 MB instead of 589 MB**. Consider q8/q8 on WebGPU too (not measured on a GPU
+  here: check its speed in a browser first).
+- **The biggest remaining errors are in the app's text handling, not the models.** For
+  whisper-small.en, 101 of its 169 wrong commands had the right words: 75 differ only by a
+  capital (Whisper writes "Cardio takes 30 minutes.", "Add Return Library Books to errands"),
+  and 26 more are times written "4.30", which `heardClean` does not read as 4:30. Fixing
+  "9.15"→"9:15" alone takes whisper-small.en from 76.8% to 78.9% strict, and to 90.4%
+  ignoring case (analysis below).
 
-| Client | Request | Result |
-|---|---|---|
-| Transformers.js 4.3.2 in Node 22.23.5 (`NODE_USE_ENV_PROXY=1`, CA bundle set) | `onnx-community/moonshine-tiny-ONNX/resolve/main/onnx/encoder_model.onnx` | `huggingface.co` answered 302 to `us.aws.cdn.hf.co`, and the proxy refused that host (HTTP 403, "this session's network settings don't allow this host"). `TypeError: fetch failed`. |
-| `huggingface_hub` (Python, with `hf_xet`) | the same file | `cas-server.xethub.hf.co` refused (HTTP 403) ×7 |
+## What was run
 
-Small, non-LFS files came through: `config.json`, `generation_config.json` and
-`preprocessor_config.json` were cached for every candidate. All 10 model configs
-below failed at the first `.onnx` file with the same `fetch failed`. That is a network
-failure, not a model failure, so it says nothing about whether each config loads.
-As the brief instructs, I did not ask for the environment to be changed.
+- **Clips** (`make_clips.py`): the 81 commands in `commands.json`, each spoken by 3 of the 4
+  Kokoro-82M voices (af_heart US F, am_michael US M, bf_emma UK F, bm_george UK M), in three
+  conditions: clean; noisy (15 dB SNR); quiet (−30 dBFS peak). That is 729 command clips.
+  Plus 25 real LibriSpeech recordings (`hf-internal-testing/librispeech_asr_dummy`), scored for
+  WER only. Kokoro ran under Python 3.12.13 (uv); `pip install kokoro` pulled in
+  `spacy-curated-transformers`, which breaks on the current torch (`torch.jit.script`
+  missing), so it was uninstalled; Kokoro does not need it. LibriSpeech needed `torchcodec`
+  for `datasets`' decoder, so `make_clips.py` now reads the raw bytes with soundfile.
+- **Transcription** (`transcribe.mjs`): as `js/assistvoice.js`: 0.3 s of quiet after (at least
+  1 s), `voiceLevel` (unless `--no-level`), a warm-up on 1 s of silence, then the pipeline with
+  the app's `max_new_tokens` rule for that model. The two Accurate configs
+  (`whisper-small.en-app-webgpu`: encoder fp32 / decoder q4; `whisper-small.en-app-wasm`:
+  q8 / q8) use the Accurate rule `min(96, max(24, ceil(secs·6)+12))`; every other config uses
+  the Fast rule `max(16, ceil(secs·8)+8)`. Each model was downloaded first (`--prefetch`), so
+  **load time is from the disk cache** (including the warm-up run), not the download.
+- **Scoring** (`score.mjs`): WER on normalized words (case, punctuation, number words vs
+  digits, "a.m."/"am", "to-morrow"/"tomorrow" all treated as equal). A command is right when
+  `quickParse(heardClean(transcript), ctx)` gives exactly the same actions as
+  `quickParse(typed form, ctx)`. "Ignoring case" compares the two lowercased. "Without
+  heardClean" parses the raw transcript. `heardClean` is the real `js/assistheard.js`.
 
-TTS was blocked twice. Kokoro-82M's weights sit behind the same hosts, and
-`pip install kokoro` also failed on this Python 3.13.18 (`Failed to build 'spacy'`, which
-its `misaki[en]` dependency needs). Use Python 3.12, or `kokoro-js` on npm, where it can
-download. espeak-ng installed fine from apt, but it is a robotic voice and there was no
-model to test it on anyway.
+### Subsets (time)
 
-`js/assistheard.js` and `voiceLevel` were not on the branch when this started. They arrived
-in c5ab259/b06bcda, which I merged before committing. The scripts use the real
-`heardClean` (`score.mjs` reports which cleaner it used). `common.mjs` keeps a stand-in
-only for a checkout without that file. `voiceLevel` is copied from `js/assistvoice.js`
-(peak under 0.5 raised toward 0.9, at most 20×), because that module imports browser-only
-code.
+Each full run is 754 clips. The app's two models were run in full in all their configs. Four
+slower or less likely configs were run on **2 of the 4 voices (af_heart, bm_george: 363
+command clips + the 25 LibriSpeech)**, marked *2 voices* below; a table further down compares
+every config on those same 363 clips.
 
-## Candidate models (from the Hugging Face API)
+- `distil-small.en`, `parakeet-ctc-0.6b`, `whisper-small.en` (fp32 / q8): 2 voices.
+- `whisper-small.en-q8` (q8 / q8 with the Fast token rule) was **not run**: it is the same
+  model and dtype as the app's Accurate WASM config, which was run in full; only the token
+  cap differs (the Fast rule instead of the Accurate one).
+- `--no-level`: Moonshine base (WASM) in full; whisper-small.en Accurate WASM on 2 voices.
+- `whisper-small.en` (fp32 / q8) shared the CPU with another run for its first ~60 clips (my
+  scheduling mistake), so its 2.08 s per clip overall is inflated; its last 328 clips, run
+  alone, averaged **1.74 s**.
 
-Found with `https://huggingface.co/api/models?author=onnx-community&search=…` (moonshine,
-whisper, parakeet, distil). Sizes are the `.onnx` files this dtype config would fetch, **as
-listed by the API** (`/api/models/<repo>/tree/main/onnx`, MB = 10⁶ bytes). They were **not
-downloaded**. Tokenizer and config files (well under 5 MB) are not included.
+## Results
 
-| Key in `transcribe.mjs` | Repo | dtype | Files | Listed size |
-|---|---|---|---|---|
-| moonshine-base-wasm (current app, WASM) | onnx-community/moonshine-base-ONNX | enc fp32, dec q8 | encoder_model 81 + decoder_model_merged_quantized 42 | 123 MB |
-| moonshine-base-webgpu (current app, WebGPU) | onnx-community/moonshine-base-ONNX | enc fp32, dec q4 | 81 + decoder_model_merged_q4 73 | 154 MB |
-| moonshine-tiny | onnx-community/moonshine-tiny-ONNX | enc fp32, dec q8 | 31 + 20 | 51 MB |
-| whisper-tiny.en | onnx-community/whisper-tiny.en | enc fp32, dec q8 | 33 + 31 | 64 MB |
-| whisper-base.en | onnx-community/whisper-base.en | enc fp32, dec q8 | 82 + 54 | 136 MB |
-| whisper-base.en-q4 | onnx-community/whisper-base.en | enc fp32, dec q4 | 82 + 124 | 206 MB |
-| whisper-small.en | onnx-community/whisper-small.en | enc fp32, dec q8 | 353 + 157 | 510 MB |
-| whisper-small.en-q8 | onnx-community/whisper-small.en | enc q8, dec q8 | 92 + 157 | 249 MB |
-| distil-small.en | onnx-community/distil-small.en | enc fp32, dec q8 | 353 + 80 | 433 MB |
-| parakeet-ctc-0.6b | onnx-community/parakeet-ctc-0.6b-ONNX (`ParakeetForCTC`) | q8 | model_quantized.onnx + .onnx_data 611 | 612 MB |
+### All configs (command clips; LibriSpeech WER in the last column)
 
-Left out: `parakeet-tdt-0.6b-v2-ONNX` (TDT, not the `parakeet_ctc` architecture the brief
-names); parakeet-ctc fp32 (2,435 MB) and fp16 (1,217 MB), both over the 1 GB limit; and
-whisper-large/turbo variants, which are over the limit too or not English-only. Note that the
-whisper q4 decoder is *larger* than the q8 one (124 vs 54 MB for base.en). For moonshine
-it is the other way round (73 vs 42 MB).
+| Run | Clips | Download (MB) | Load (s) | WER | Command right | … ignoring case | … without heardClean | s / clip (CPU) | LibriSpeech WER |
+|---|---|---|---|---|---|---|---|---|---|
+| **moonshine-base-wasm** (app Fast, WASM) | 729 | 127 | 1.2 | 5.6% | 72.6% | 80.9% | 69.4% | 0.22 | 8.2% |
+| moonshine-base-wasm, no level raise | 729 | 127 | 1.1 | 5.6% | 72.2% | 80.5% | 68.6% | 0.22 | 8.2% |
+| **moonshine-base-webgpu** (app Fast, WebGPU dtype) | 729 | 157 | 1.3 | 5.6% | 73.3% | 81.6% | 69.4% | 0.14 | 8.4% |
+| moonshine-tiny | 729 | 55 | 0.8 | 10.3% | 65.2% | 73.1% | 59.3% | 0.14 | 10.0% |
+| whisper-tiny.en | 729 | 66 | 1.5 | 8.0% | 67.5% | 80.1% | 66.4% | 0.51 | 8.6% |
+| whisper-base.en | 729 | 139 | 1.6 | 6.2% | 73.4% | 80.8% | 71.6% | 0.72 | 9.4% |
+| whisper-base.en-q4 | 729 | 209 | 2.1 | 6.2% | 75.0% | 81.1% | 73.4% | 0.59 | 8.6% |
+| **whisper-small.en-app-wasm** (app Accurate, WASM: q8/q8) | 729 | 252 | 3.2 | 3.5% | **76.8%** | **87.1%** | 72.6% | 1.40 | **5.4%** |
+| whisper-small.en-app-wasm, no level raise *(2 voices)* | 363 | 252 | 3.1 | 3.9% | 73.3% | 83.7% | 68.3% | 1.57 | 5.6% |
+| **whisper-small.en-app-webgpu** (app Accurate, WebGPU dtype: fp32/q4) | 729 | 589 | 4.3 | 3.5% | 76.0% | 86.6% | 73.1% | 1.47 | 6.2% |
+| whisper-small.en (fp32/q8) *(2 voices)* | 363 | 512 | 4.7 | 3.9% | 73.6% | 84.6% | 69.7% | 2.08 (1.74 alone) | 6.4% |
+| distil-small.en *(2 voices)* | 363 | 435 | 2.8 | 7.2% | 65.6% | 75.5% | 60.6% | 1.50 | 6.8% |
+| parakeet-ctc-0.6b *(2 voices; see below)* | 363 | 613 | 2.2 | 31.3% | 34.7% | 35.0% | 27.5% | 0.27 | 14.4% |
 
-## What was checked
+Download = the bytes in that config's cache directory (ONNX files plus config/tokenizer).
 
-- **Test set** (`commands.json`): 81 commands, each a pair: the spoken form for TTS
-  ("spent twelve dollars on lunch") and the typed form whose parse is the right answer
-  ("spent $12 on lunch"). It covers tasks on Groceries/Errands/Deadlines/Morning/day by day,
-  reminders with days, timed events ("dentist tuesday three to four", "standup tomorrow at
-  nine fifteen", "yoga tomorrow at seven a.m."), spending (including "one hundred twenty
-  dollars"), timers (Productivity Timer/Study/Work, all), estimates, questions, check-offs,
-  removes, undo/help/open/"I'm up", and one two-part command. Names include Priya,
-  Siobhan, Marcus, Darnell and Mateo.
-- **Every typed form parses** with `quickParse(typed, ctx)` (81/81 non-null), using the
-  brief's ctx: now = 2026-12-17 15:40; lists Groceries, Errands, Deadlines, Morning (daily);
-  timers Productivity Timer, Study, Work.
-- **`heardClean` agrees with the references.** `quickParse(heardClean(spoken), ctx)`, using
-  the real `js/assistheard.js`, equals `quickParse(typed, ctx)` for all 81. So a model that
-  writes exactly the spoken words scores 100%. The stand-in in `common.mjs` passes the same
-  81 checks.
-- **Scoring dry run** (stand-in transcripts, not a model): each reference was capitalized and
-  given a full stop, the way Whisper writes. That gave 0.0% WER but 92.6% strict command
-  accuracy on those clips. Every miss was a capital the model's sentence case puts in a
-  task name: "Cardio takes thirty minutes." → task `"Cardio"`, not `"cardio"`. This is with
-  the real `heardClean`, which keeps the capital: 6 of the 81 commands (the estimates and
-  "laundry is done") are affected. So `score.mjs` also reports accuracy ignoring case, and
-  accuracy without the cleaner (66.7% in this dry run, mostly the number words). The
-  capital is worth a look in `heardClean` or the task matcher whatever model is chosen,
-  since sentence-case models such as Whisper will always produce it.
+### The same 363 clips for every config (voices af_heart and bm_george)
 
-## How to run it (where Hugging Face downloads work)
+| Run | WER | Command right | … ignoring case |
+|---|---|---|---|
+| moonshine-base-wasm | 6.4% | 71.1% | 79.9% |
+| moonshine-base-wasm, no level raise | 6.6% | 70.2% | 79.1% |
+| moonshine-base-webgpu | 6.6% | 71.3% | 79.9% |
+| moonshine-tiny | 10.4% | 63.6% | 72.7% |
+| whisper-tiny.en | 8.2% | 65.8% | 79.1% |
+| whisper-base.en | 6.6% | 69.7% | 78.8% |
+| whisper-base.en-q4 | 6.4% | 71.1% | 79.1% |
+| whisper-small.en-app-wasm | 3.7% | 73.8% | 85.7% |
+| whisper-small.en-app-wasm, no level raise | 3.9% | 73.3% | 83.7% |
+| whisper-small.en-app-webgpu | 3.7% | 73.8% | 84.8% |
+| whisper-small.en (fp32/q8) | 3.9% | 73.6% | 84.6% |
+| distil-small.en | 7.2% | 65.6% | 75.5% |
+| parakeet-ctc-0.6b | 31.3% | 34.7% | 35.0% |
+
+### Per condition (command right / WER)
+
+| Run | clean | noisy 15 dB | quiet −30 dBFS |
+|---|---|---|---|
+| moonshine-base-wasm | 72.4% / 5.3% | 72.8% / 6.2% | 72.4% / 5.2% |
+| moonshine-base-wasm, no level raise | 72.0% / 5.2% | 72.4% / 6.3% | 72.0% / 5.4% |
+| moonshine-base-webgpu | 72.8% / 5.5% | 73.3% / 6.0% | 73.7% / 5.3% |
+| moonshine-tiny | 64.2% / 11.4% | 66.7% / 8.5% | 64.6% / 11.1% |
+| whisper-tiny.en | 66.7% / 7.5% | 70.0% / 8.3% | 65.8% / 8.2% |
+| whisper-base.en | 74.1% / 5.7% | 72.8% / 6.9% | 73.3% / 6.0% |
+| whisper-base.en-q4 | 75.7% / 6.0% | 74.1% / 6.4% | 75.3% / 6.2% |
+| whisper-small.en-app-wasm | 77.0% / 3.4% | 77.0% / 3.8% | 76.5% / 3.4% |
+| whisper-small.en-app-wasm, no level raise *(2 voices)* | 71.9% / 3.8% | 72.7% / 4.5% | 75.2% / 3.4% |
+| whisper-small.en-app-webgpu | 76.1% / 3.4% | 76.5% / 3.7% | 75.3% / 3.5% |
+| whisper-small.en *(2 voices)* | 72.7% / 3.8% | 75.2% / 4.3% | 72.7% / 3.6% |
+| distil-small.en *(2 voices)* | 66.9% / 7.0% | 64.5% / 7.2% | 65.3% / 7.5% |
+| parakeet-ctc-0.6b *(2 voices)* | 34.7% / 31.3% | 32.2% / 32.0% | 37.2% / 30.5% |
+
+The 15 dB noise and the −30 dBFS level barely move any model. The noise is synthetic and the
+quiet clips are TTS scaled down digitally, with no mic hiss, so this is a mild test of both.
+
+### By kind of command (ignoring case; number of distinct commands in brackets)
+
+| Run | add task (19) | two-part (3) | event (15) | spend (8) | timer (10) | estimate (5) | ask (6) | check (7) | remove (2) | undo (1) | help (1) | open (2) | I'm up (1) | time list (1) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| moonshine-base-wasm | 75% | 100% | 65% | 99% | 90% | 98% | 78% | 75% | 100% | 100% | 33% | 100% | 67% | 89% |
+| moonshine-base-webgpu | 75% | 100% | 70% | 99% | 90% | 98% | 78% | 73% | 100% | 100% | 33% | 100% | 67% | 89% |
+| moonshine-tiny | 71% | 100% | 61% | 96% | 79% | 98% | 76% | 46% | 100% | 0% | 22% | 94% | 22% | 100% |
+| whisper-tiny.en | 73% | 96% | 56% | 100% | 92% | 91% | 89% | 79% | 100% | 78% | 33% | 100% | 100% | 100% |
+| whisper-base.en | 77% | 100% | 52% | 99% | 93% | 100% | 89% | 73% | 100% | 100% | 33% | 100% | 100% | 100% |
+| whisper-base.en-q4 | 78% | 100% | 53% | 99% | 92% | 100% | 89% | 71% | 100% | 100% | 33% | 100% | 100% | 100% |
+| whisper-small.en-app-wasm | 93% | 100% | 68% | 100% | 89% | 100% | 93% | 70% | 100% | 100% | 33% | 100% | 100% | 100% |
+| whisper-small.en-app-webgpu | 92% | 100% | 64% | 100% | 89% | 100% | 93% | 75% | 100% | 100% | 33% | 100% | 100% | 100% |
+| whisper-small.en *(2 v.)* | 88% | 100% | 68% | 100% | 84% | 100% | 88% | 67% | 100% | 100% | 0% | 100% | 100% | 100% |
+| distil-small.en *(2 v.)* | 73% | 100% | 41% | 100% | 96% | 79% | 88% | 64% | 100% | 100% | 0% | 100% | 100% | 100% |
+
+**Money is solved**: every model but Parakeet gets 96–100% of the spending commands
+("one hundred twenty dollars" included). Timers, estimates and two-part commands are also
+fine. **Events and check-offs are the weak spots** for nearly every model (41–79%), mostly from
+names and the time format, below.
+
+### Where the wrong commands come from
+
+Each wrong command (strict) sorted into: only a capital differs; the words were right
+(normalized) but the parse was still wrong; or a word was misheard.
+
+| Run | Clips | Right | Capital only | Words right, parse wrong | Misheard (of which empty) |
+|---|---|---|---|---|---|
+| moonshine-base-wasm | 729 | 529 | 61 | 9 | 130 (1) |
+| moonshine-base-webgpu | 729 | 534 | 61 | 9 | 125 (1) |
+| moonshine-tiny | 729 | 475 | 58 | 3 | 193 (60) |
+| whisper-tiny.en | 729 | 492 | 92 | 6 | 139 (0) |
+| whisper-base.en | 729 | 535 | 54 | 21 | 119 (0) |
+| whisper-base.en-q4 | 729 | 547 | 44 | 17 | 121 (0) |
+| whisper-small.en-app-wasm | 729 | 560 | 75 | 26 | **68** (0) |
+| whisper-small.en-app-webgpu | 729 | 554 | 77 | 24 | 74 (0) |
+| whisper-small.en *(2 v.)* | 363 | 267 | 40 | 15 | 41 (0) |
+| distil-small.en *(2 v.)* | 363 | 238 | 36 | 9 | 80 (0) |
+| parakeet-ctc-0.6b *(2 v.)* | 363 | 126 | 1 | 0 | 236 (48) |
+
+whisper-small.en mishears about half as many commands as Moonshine base (68 vs 130).
+
+## The most common mistakes (reference → transcript, times seen)
+
+Capital-only misses are left out here (they are covered in the next section).
+
+**Moonshine base (WASM, app Fast)**: names, and a few sound-alikes.
+- names: "lunch with Darnell" → "Lunch with Donel" (2), "birthday card for Darnell" → "…for donel" (2);
+  "coffee with Siobhan" → "chavan", "chivon", "chavon" (2 each); "text Marcus" → "text markers" (2);
+  "check off call Priya" → "call prayer" (2), "cold prayer"; "pick up Mateo" → "Matteo" (3)
+- task words: "add mail the package" → "Add male the package" (7); "add buy a birthday card" → "Add by a…" (6);
+  "add pick up dry cleaning" → "Add pickup dry cleaning" (9); "gym tomorrow at six a.m." → "Jim tomorrow at 6 am." (7);
+  "piano lesson" → "Piano lessened" (4); "schedule oil change" → "Shedual oil change" (4); "haircut" → "Hecut"
+- list/day words: "add cardio to day by day" → "Add cardio today by day." (7); "on saturday" → "on Saturn." (3);
+  "calendar friday" → "calendar, Fred?" (4)
+- timers: "start study" → "Start studying" (3); "pause work" → "Poor's work." (2); "start the work timer" → "…work time-o" (2)
+- others: "standup" → "Stand up" (9); "mark cardio as done" → "Mark cardio is done." (6); "help" → "Helby", "Help her."; "I'm up" → "I'm Ab's."
+- numbers, times and money: heard right. Moonshine writes "9:15", "3:30", "$6".
+
+**whisper-small.en (app Accurate, WASM)**: far fewer, mostly names and very short commands.
+- names: "Darnell" → "Donnell" (5), "John M"; "Marcus" → "Markus" (2); "call Priya" → "Callpria" (2),
+  "CoolPria" (2), "cool Priya", "Cold Prayer", "PREA" (2)
+- "standup" → "Stand up" (9); "pick up dry cleaning" → "pickup" (3); "gym" → "Jim" (4)
+- timers: "start study" → "Start studying." (3); "start the work timer" → "Start the work time-o." (3), "…time here.";
+  "stop all timers" → "Stop Alzheimer's.", "Stop old-timers!"; "pause work" → "Polar's work"
+- "mark cardio as done" → "Mark cardio is done." / "Mark Cardio has done." / "Marc Cardio is done." (9 in all)
+- "calendar friday" → "calendar, Fred?" (2), "Frank?", "frame?"; "help" → "Help it." (3), "Help with" (2), "Help me."
+- numbers and times: right words, wrong format: "at three thirty" → "at 3.30." (8), "nine fifteen" → "9.15." (9),
+  "four thirty" → "4.30" (9), once "330". Money: all right.
+
+**whisper-base.en / whisper-tiny.en**: the same as small plus more names ("Don L.", "Chivon", "Chavon")
+and "Doctor" → "Dr." (7). whisper-tiny writes "330" and "915" with no separator (9 each), which no cleaner
+can safely read as a time. **Moonshine tiny** returns nothing at all for 60 clips, mostly the
+one- and two-word commands ("undo" 0%, "I'm up" 22%, "help" 22%).
+
+**distil-small.en**: "add cardio to day by day" → "Add cardio today by day." (6), "Meale prep" (5),
+"Hair cut", "Dentists", "Donnell", "430".
+
+## Parakeet CTC 0.6B: loads, but the decoding is broken
+
+`onnx-community/parakeet-ctc-0.6b-ONNX` (q8) downloaded and loaded (613 MB, 2.2 s), but
+Transformers.js 4.3.2 logs `Unknown tokenizer class "ParakeetTokenizer", attempting to
+construct from base class` and the output repeats pieces of words: "add milkk to groceries",
+"add e eggs and breadad to groroceries", "yogoga tomorrow", "tomorrrow"; 48 of 363 transcripts
+were empty. So its 31% WER measures this library's tokenizer fallback, not the model. It is
+not usable in the app with this library version. No model failed to load.
+
+## What heardClean and the level raise are worth
+
+- **heardClean**: +3.2 points for Moonshine base (69.4% → 72.6%) and +4.2 for whisper-small.en
+  Accurate WASM (72.6% → 76.8%), mostly number words and "a.m.". Moonshine already writes
+  digits and colons, so it gains less.
+- **Level raise** (`voiceLevel`): within a few clips either way. Moonshine base: 72.6% with,
+  72.2% without (729 clips; quiet 72.4% vs 72.0%). whisper-small.en, same 363 clips: 73.8%
+  with, 73.3% without strict (85.7% vs 83.7% ignoring case); on the quiet clips it was 72.7%
+  with vs 75.2% without (88 vs 91 of 121). Both models handle a clean signal at −30 dBFS on
+  their own (they normalize the features), so this test cannot show the raise helping. A real
+  quiet microphone (with its own noise floor) may behave differently.
+
+## Fixes in the app's code: the words were right, the action was wrong
+
+These transcripts (from all models; `summary.json` → `heardRightParsedWrong` has the full
+list with the expected and produced actions) had every word right, but `heardClean` +
+`quickParse` still made the wrong action:
+
+1. **Times with a dot** (Whisper's habit): "Call with Priya at 4.30.", "Remind me to pick up
+   Mateo at 3.30.", "Dinner with Mom Sunday at 6.30.", "Stand up tomorrow at 9.15." → title
+   "Call with Priya.30", start 16:00 instead of 16:30. `heardClean` should read `H.MM` as
+   `H:MM` (when H ≤ 12 and MM < 60, and not money). Measured on these transcripts, with just
+   that change in front of `heardClean`: whisper-small.en Accurate WASM 76.8% → **78.9%**
+   strict, 87.1% → **90.4%** ignoring case; WebGPU 76.0% → 78.1% / 89.8%; whisper-base.en
+   73.4% → 75.2%.
+2. **Capitals in task names and titles**: "Cardio takes 30 minutes." → task "Cardio",
+   "Laundry is done." → "Laundry", "Add Return Library Books to errands." → task "Return Library
+   Books", "Piano Lesson Tomorrow from 4 to 5" → title "Piano Lesson", "Check off Call Priya."
+   → "Call Priya". This is the gap between "command right" and "ignoring case": 61 commands
+   for Moonshine base, 75 for whisper-small.en. Check whether the task matcher (estimate,
+   check-off, uncheck) already ignores case. For new task and event titles the transcript
+   cannot say which capitals were meant, so consider lowercasing the sentence-start capital
+   and Title Case runs that Whisper adds (but not names like "Priya").
+3. **"to-morrow" / "to-day"** (Moonshine's spelling): "Remind me to call Priya to-morrow",
+   "What's on my calendar to-morrow?", "What's left to-day" → no date. Joining these in
+   `heardClean` takes Moonshine base from 72.6% to 73.7% (WebGPU dtype 73.3% → 74.3%).
+4. **"Stop all-timers"** (hyphen) → no action (in several Whisper runs). Treat
+   "all-timers" as "all timers".
+5. **A comma after "Add"**: "Add, submit the grant report to deadlines." and "Add, return,
+   library books to errands." → no action. Commas inside a command could be dropped before
+   parsing.
+6. **"Add pick-up dry cleaning to errands."** → task "pick-up dry cleaning" (3); and many
+   misheard-looking ones are near misses the parser could accept: "Mark cardio is done."
+   (Moonshine base 6, whisper-small.en 9 in its variants), "Start studying" for the Study timer, "Stand up" for "standup".
+
+## Recommendation
+
+**Fast (phone): Moonshine base, as now.** Among the small models it has the best balance:
+5.6% WER and 80.9–81.6% of commands right ignoring case, at 0.14–0.22 s per clip on this
+CPU and a 127 MB (WASM dtype) or 157 MB (WebGPU dtype) download. whisper-base.en matches its
+command accuracy (80.8–81.1%) but is 3–5× slower here (0.59–0.72 s), worse on LibriSpeech
+(8.6–9.4% vs 8.2%) and bigger with q4; whisper-tiny.en is 2–4× slower and less accurate
+(8.0% WER); Moonshine tiny drops short commands. Keep both of its dtypes; the WebGPU dtype
+(q4 decoder) was slightly *faster* on this CPU (0.14 vs 0.22 s) with the same accuracy, so
+it could also serve WASM if 30 MB more download is fine.
+
+**Accurate (computer): whisper-small.en, as now, but consider q8/q8 everywhere.** It is the
+most accurate model by a clear margin (3.5% WER; 87.1% ignoring case; 93% of new tasks right
+vs 75% for Moonshine; best on LibriSpeech at 5.4%). Its two dtypes scored the same (76.8% vs
+76.0% strict, 3.5% WER both), but the WASM one (encoder q8) is **252 MB vs 589 MB** and was
+faster on CPU (1.40 vs 1.47 s per clip). The fp32 encoder only matters if q8 is slow on
+WebGPU, which this CPU-only run cannot show: try q8/q8 on WebGPU in a browser before
+switching. distil-small.en is worse (7.2% WER, 65.6%) and not faster here; whisper-base.en
+is not more accurate than Moonshine base on these commands.
+
+**And fix the text handling** (time with a dot, capitals, "to-morrow"): for whisper-small.en
+that is worth more than any model change measured here (76.8% → 90.4% if the matcher
+ignores case and dot times are read).
+
+## How to run it
 
 In a scratch folder outside the repo:
 
 ```sh
 npm i @huggingface/transformers@4.3.2
 cp <repo>/tests/voice-eval/{common.mjs,transcribe.mjs,score.mjs} .
-python3.12 -m venv venv && venv/bin/pip install kokoro soundfile scipy numpy datasets   # apt-get install -y espeak-ng
+uv venv -p 3.12 venv && VIRTUAL_ENV=$PWD/venv uv pip install kokoro soundfile scipy numpy datasets
+VIRTUAL_ENV=$PWD/venv uv pip uninstall spacy-curated-transformers curated-transformers curated-tokenizers   # break on current torch
 venv/bin/python <repo>/tests/voice-eval/make_clips.py <repo>/tests/voice-eval/commands.json clips   # 729 TTS clips + 25 LibriSpeech
 export FOCUS_ROOT=<repo>   # plus NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=… behind a proxy
-for k in moonshine-base-wasm moonshine-base-webgpu moonshine-tiny whisper-tiny.en whisper-base.en \
-         whisper-base.en-q4 whisper-small.en whisper-small.en-q8 distil-small.en parakeet-ctc-0.6b; do
-  node transcribe.mjs $k clips tr; done
-node transcribe.mjs <best> clips tr --no-level   # level raise off, for the best two
-node score.mjs clips tr out                      # out/results.json, out/summary.json, a table on stdout
+for k in moonshine-base-wasm moonshine-base-webgpu moonshine-tiny whisper-tiny.en whisper-base.en whisper-base.en-q4 \
+         whisper-small.en-app-wasm whisper-small.en-app-webgpu; do
+  node transcribe.mjs $k clips tr --prefetch; node transcribe.mjs $k clips tr; done
+for k in whisper-small.en distil-small.en parakeet-ctc-0.6b; do node transcribe.mjs $k clips tr --voices=af_heart,bm_george; done
+node transcribe.mjs moonshine-base-wasm clips tr --no-level
+node transcribe.mjs whisper-small.en-app-wasm clips tr --no-level --voices=af_heart,bm_george
+node score.mjs clips tr out      # out/results.json, out/summary.json, a table on stdout
 ```
 
-- `make_clips.py` uses Kokoro voices af_heart (US F), am_michael (US M), bf_emma (UK F) and
-  bm_george (UK M). Each command is spoken by 3 of the 4 (the one left out rotates), resampled
-  24 → 16 kHz, with 0.25 s of lead-in. The conditions are clean; noisy (brown-ish noise plus
-  white noise at 15 dB SNR against the speech RMS); and quiet (scaled to −30 dBFS peak).
-- `transcribe.mjs` copies the app: it pads 0.3 s (to at least 1 s), applies `voiceLevel`
-  unless `--no-level`, and passes `max_new_tokens = max(16, ceil(secs·8)+8)` to seq2seq
-  models (none for CTC). It warms up on 1 s of silence, then records each config's
-  downloaded bytes (one cache directory per config), load time and seconds per clip on CPU
-  (onnxruntime-node).
-- The quiet clips peak at −30 dBFS (0.032). The raise's 20× cap lifts them only to about
-  0.63 peak, not 0.9. With `--no-level` they go to the model at 0.032. The two runs show
-  what the raise is worth.
+Run one model at a time: the timings assume the CPU is not shared.
 
-## Recommendation
+## Files
 
-None from measurement: nothing was measured. Choosing a model now would mean guessing, and
-the brief asks for no guessing. The next step is to run the commands above in an
-environment whose network allows Hugging Face's download hosts (`us.aws.cdn.hf.co`, and
-`cas-server.xethub.hf.co` for Python).
+- `results.json`: one line per clip: id, voice, condition, reference, typed form, and per run
+  `[transcript, heardClean(transcript), command right 1/0 (null for LibriSpeech), seconds]`.
+- `summary.json`: per run: dtype, files and bytes, load time, per-condition and per-voice
+  WER and accuracy, the 40 most common mistakes; plus `heardRightParsedWrong`.
+- `commands.json`, `common.mjs`, `make_clips.py`, `transcribe.mjs`, `score.mjs`: the harness.
