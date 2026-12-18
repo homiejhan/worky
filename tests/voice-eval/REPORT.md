@@ -24,7 +24,8 @@ small analysis noted beside it. Nothing is estimated.
   capital (Whisper writes "Cardio takes 30 minutes.", "Add Return Library Books to errands"),
   and 26 more are times written "4.30", which `heardClean` does not read as 4:30. Fixing
   "9.15"→"9:15" alone takes whisper-small.en from 76.8% to 78.9% strict, and to 90.4%
-  ignoring case (analysis below).
+  ignoring case (analysis below). **Done since:** with the fixes in the app, Accurate does
+  95.7% of these commands right and Fast 90.1% (see "After the cleaner fixes" below).
 
 ## A second, independent run agrees
 
@@ -35,6 +36,73 @@ Another session ran this harness at the same time on its own clips (Kokoro throu
 the phone, whisper-small.en with q8/q8 for the computer, and fix the dot times and capitals in
 the cleaner first. It did not measure the app's WebGPU Accurate dtype (fp32/q4), which is
 measured here. It also fixed Parakeet's decoding (below).
+
+## After the cleaner fixes: this run held out
+
+The text-handling fixes are now in `js/assistheard.js` and `js/assistparse.js`. The list is
+in `REPORT-kokoro-js.md`, under "After the cleaner fixes". They were written from the other
+run's transcripts (`results-kokoro-js.json`) and never from this one's. That makes this run a
+held-out check: other recordings of the same 81 commands. `rescore.mjs` re-scored this run's
+saved transcripts with them (no model re-run):
+
+| Model config | Strict, before → after | Case ignored, before → after | As the app, before → after |
+|---|---|---|---|
+| **whisper-small.en-app-wasm (Accurate on the processor, q8/q8)** | 76.8% → 89.8% | 87.1% → 94.8% | 89.3% → 95.7% |
+| **whisper-small.en-app-webgpu (Accurate on the graphics chip, fp32/q4)** | 76.0% → 89.7% | 86.6% → 94.9% | 88.3% → 95.6% |
+| **moonshine-base-wasm (Fast on the processor)** | 72.6% → 87.8% | 80.9% → 89.3% | 82.6% → 90.1% |
+| **moonshine-base-webgpu (Fast on the graphics chip)** | 73.3% → 88.6% | 81.6% → 90.0% | 83.3% → 90.7% |
+| whisper-base.en-q4 | 75.0% → 86.6% | 81.1% → 90.8% | 83.0% → 91.5% |
+| whisper-base.en | 73.4% → 84.8% | 80.8% → 90.4% | 82.6% → 90.9% |
+| whisper-tiny.en | 67.5% → 80.7% | 80.1% → 87.9% | 82.0% → 89.0% |
+| moonshine-tiny | 65.2% → 78.9% | 73.1% → 80.2% | 74.6% → 81.1% |
+| whisper-small.en (363 clips) | 73.6% → 88.2% | 84.6% → 93.4% | 86.8% → 93.9% |
+| distil-small.en (363 clips) | 65.6% → 78.2% | 75.5% → 84.8% | 79.3% → 87.1% |
+
+**As the app** ignores letter case. It also counts a task name the app would still find the
+task with, using `bestMatch` the way `js/assistdo.js` does. The "before" columns match "All
+configs" below (76.8% and 87.1% for Accurate on the processor), which checks the re-scorer.
+No clip went from right to wrong on any of the three counts. Clips that went from wrong to
+right: 880 strict, 555 with case ignored, 484 as the app.
+
+On the app's four configs, wrong commands fell from 10.7–17.4% to 4.3–9.9%. For Accurate that
+is from about 1 in 9 to 1 in 23, and for Fast from about 1 in 6 to 1 in 10.
+
+The gain held on audio the rules were never tuned on:
+
+| | Run the fixes were written from | This run (held out) |
+|---|---|---|
+| Accurate | 96.0% | 95.7% |
+| Fast | 91.9% | 90.1% |
+
+Two rules came after this check: "all-timers", and a comma after "Add" (items 4 and 5
+under "Fixes in the app's code"). They moved Fast on the processor from 90.0% to 90.1% and
+changed nothing else in the app's configs.
+
+What's left on Accurate is mostly real mishearings:
+
+- names: Darnell as "Donnell" or "John M", Marcus as "Markus", Priya as "PREA";
+- "Fred" or "Frank" for Friday;
+- "Stand up" for "Standup" (the event is still made, at the right time);
+- "Polar's work", "Help with".
+
+Moonshine adds:
+
+- "male the package" (9 of 9);
+- "Saturn" or "site" for Saturday;
+- "Cole with Priya";
+- "I'm out" for "I'm up".
+
+What the app does now:
+
+- **Defaults:** a computer starts with Accurate, a phone with Fast. A device that has already
+  downloaded one keeps it until you choose the other.
+- **The Accurate dtypes are unchanged.** q8/q8 is 252 MB against 589 MB and scored the same
+  here. But Transformers.js uses q8 by default on the processor and fp32 on WebGPU, and its
+  WebGPU Whisper demo uses fp32/q4. On a graphics chip, q8 could be slower, so measure it in
+  a browser before switching. Settings shows Accurate as "up to 0.6 GB".
+- **A test holds the gain:** section 2c of `tests/test_assistant.js` re-scores both runs. On
+  this run it fails below 95% for Accurate and 89.5% for Fast, so a later change can't
+  quietly undo the gain.
 
 ## What was run
 
@@ -295,7 +363,7 @@ is not more accurate than Moonshine base on these commands.
 
 **And fix the text handling** (time with a dot, capitals, "to-morrow"): for whisper-small.en
 that is worth more than any model change measured here (76.8% → 90.4% if the matcher
-ignores case and dot times are read).
+ignores case and dot times are read). Done since: see "After the cleaner fixes".
 
 ## How to run it
 
@@ -330,3 +398,7 @@ Run one model at a time: the timings assume the CPU is not shared.
   other run.
 - `REPORT-kokoro-js.md`, `results-kokoro-js.json`, `make_clips.mjs`, `librispeech_clips.py`: the
   other run (kokoro-js clips).
+- `rescore.mjs`: re-scores either run's saved transcripts with the app's cleaner and quick
+  commands as they are now (`node tests/voice-eval/rescore.mjs [results-kokoro-js.json] [model]`),
+  in a second, with no model run. Use it after changing `js/assistheard.js` or
+  `js/assistparse.js`.

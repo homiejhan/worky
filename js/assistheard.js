@@ -127,7 +127,8 @@ function commandWords(text) {
     .replace(/^re\s+set\b/i, 'reset')
     .replace(/^s(?:c?h)edd?u(?:a|e)?le?\b/i, 'schedule')
     .replace(/^remind me too\b/i, 'remind me to')
-    .replace(/^(pause|stop)\s+old[\s-]+(timers?)\b/i, '$1 all $2')
+    .replace(/^(pause|stop)\s+(?:old|all)[\s-]+(timers?)\b/i, '$1 all $2')                 // "pause old-timers", "stop all-timers"
+    .replace(/^(add|put)\s*,\s*(?=[a-z])/i, '$1 ')                                       // "Add, submit the grant report to deadlines"
     .replace(/^(?:mark|marc|marks|marked)\s+(.+?)\s+(?:is|was|as|has)\s+(done|complete|completed|finished|not done|undone)([.!]?)$/i, 'mark $1 as $2$3')
     .replace(/^jim(?=\s+(?:today|tonight|tomorrow|this|next|on|at|from|every|monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues?|wed|thu|thurs?|fri|sat|sun|\d+(?::\d\d)?(?:\s*[ap]\.?m\.?)?)\b)/i, 'gym')   // the gym, before a day or time
     .replace(TIME_HEARD, '$1 timer$2')

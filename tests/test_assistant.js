@@ -169,6 +169,8 @@ const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
     ['Reset the study time-o.', 'reset the study timer.', '[{"do":"timer","timer":"Study","op":"reset"}]', '“time-o” too'],
     ['Start studying.', 'start studying.', '[{"do":"timer","timer":"Study","op":"start"}]', '“studying” starts Study'],
     ['Pause old-timers', 'pause all timers', '[{"do":"timer","timer":"all","op":"pause"}]', '“old-timers” is all timers'],
+    ['Stop all-timers', 'stop all timers', '[{"do":"timer","timer":"all","op":"pause"}]', 'and so is “all-timers”'],
+    ['Add, submit the grant report to deadlines.', 'add submit the grant report to deadlines.', '[{"do":"add_task","text":"submit the grant report","list":"Deadlines"}]', 'a comma after “Add” goes'],
     ["Poor's work.", 'pause work.', '[{"do":"timer","timer":"Work","op":"pause"}]', '“Poor’s” is “pause”'],
     ['Jim tomorrow at 6 a.m.', 'gym tomorrow at 6 am', '[{"do":"add_event","title":"Gym","date":"2026-12-18","start":"06:00","end":null}]', '“Jim” before a day or time is the gym'],
     ['Lunch with Jim at noon', 'lunch with Jim at noon', '[{"do":"add_event","title":"Lunch with Jim","date":"2026-12-17","start":"12:00","end":null}]', 'but Jim the person stays'],
@@ -201,28 +203,37 @@ const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
   ok(P.matchScore('eggs', 'Errands') < P.MATCH_MIN && P.matchScore('milk', 'Groceries') < P.MATCH_MIN, 'and unrelated words stay unrelated');
   ok(P.matchScore('studying', 'Study') >= 0.95 && P.matchScore('working', 'Work') >= 0.95, '“studying” is Study, “working” is Work');
 
-  console.log('\n── 2c. What the speech models really wrote (tests/voice-eval/results.json) ──');
-  const evalPath = path.join(ROOT, 'tests', 'voice-eval', 'results.json');
-  if (fs.existsSync(evalPath)) {
-    const R = JSON.parse(fs.readFileSync(evalPath, 'utf8'));
-    const ectx = { now, lists: [{ title: 'Groceries' }, { title: 'Errands' }, { title: 'Deadlines' }, { title: 'Morning', daily: true }], timers: ['Productivity Timer', 'Study', 'Work'] };
-    const acts = s => (P.quickParse(s, ectx) || {}).actions || null;
-    const known = [...new Set(R.clips.filter(c => c.typed).flatMap(c => acts(c.typed) || []).filter(a => a.task).map(a => a.task))];
+  console.log('\n── 2c. What the speech models really wrote (tests/voice-eval: two runs, 729 spoken commands each) ──');
+  const ectx = { now, lists: [{ title: 'Groceries' }, { title: 'Errands' }, { title: 'Deadlines' }, { title: 'Morning', daily: true }], timers: ['Productivity Timer', 'Study', 'Work'] };
+  const eacts = s => (P.quickParse(s, ectx) || {}).actions || null;
+  /* Each floor is a little under what the cleaner scores now (REPORT.md): a change that
+   * makes spoken commands worse fails here. results-kokoro-js.json is the run the fixes
+   * were written from; results.json, other recordings of the same commands, was held out. */
+  const runs = [
+    ['results-kokoro-js.json', 'whisper-small.en-q8', 'Accurate (Whisper small, processor)', 95.5],
+    ['results-kokoro-js.json', 'moonshine-base-wasm', 'Fast (Moonshine base, processor)', 91.5],
+    ['results.json', 'whisper-small.en-app-wasm', 'Accurate (Whisper small, processor), held-out run', 95],
+    ['results.json', 'whisper-small.en-app-webgpu', 'Accurate (Whisper small, graphics chip), held-out run', 95],
+    ['results.json', 'moonshine-base-wasm', 'Fast (Moonshine base, processor), held-out run', 89.5],
+  ];
+  const evalRuns = {};
+  for (const [file, model, label, floor] of runs) {
+    const p = path.join(ROOT, 'tests', 'voice-eval', file);
+    if (!fs.existsSync(p)) { ok(false, `tests/voice-eval/${file} is there`); continue; }
+    const R = evalRuns[file] = evalRuns[file] || JSON.parse(fs.readFileSync(p, 'utf8'));
+    const known = [...new Set(R.clips.filter(c => c.typed).flatMap(c => eacts(c.typed) || []).filter(a => a.task).map(a => a.task))];
     /* as the app takes it: letter case aside, and a task found by its name the way assistdo.js finds one */
     const asApp = a => JSON.stringify(a && a.map(x => (x.task ? { ...x, task: (P.bestMatch(x.task, known, n => n) || { item: x.task }).item } : x))).toLowerCase();
-    const score = model => {
-      let n = 0, right = 0;
-      for (const c of R.clips) {
-        if (!c.typed || !c.models[model]) continue;
-        n++;
-        if (asApp(acts(H.heardClean(c.models[model].text || ''))) === asApp(acts(c.typed))) right++;
-      }
-      return { n, pct: n ? 100 * right / n : 0 };
-    };
-    const acc = score('whisper-small.en-q8'), fast = score('moonshine-base-wasm');
-    ok(acc.n === 729 && acc.pct >= 95, `Accurate (Whisper small): ${acc.pct.toFixed(1)}% of ${acc.n} spoken commands do what was said`);
-    ok(fast.n === 729 && fast.pct >= 91, `Fast (Moonshine base): ${fast.pct.toFixed(1)}% of ${fast.n}`);
-  } else ok(false, 'the eval’s transcripts are in tests/voice-eval/results.json');
+    const textOf = r => (Array.isArray(r) ? r[0] : r && r.text) || '';     // [transcript, cleaned, right, secs] or { text }
+    let n = 0, right = 0;
+    for (const c of R.clips) {
+      if (!c.typed || !c.models[model]) continue;
+      n++;
+      if (asApp(eacts(H.heardClean(textOf(c.models[model])))) === asApp(eacts(c.typed))) right++;
+    }
+    const pct = n ? 100 * right / n : 0;
+    ok(n === 729 && pct >= floor, `${label}: ${pct.toFixed(1)}% of ${n} spoken commands do what was said (at least ${floor}%)`);
+  }
 
   console.log('\n── 3. The panel ──');
   const deleted = [];
