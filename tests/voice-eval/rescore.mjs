@@ -7,6 +7,7 @@
  *   node tests/voice-eval/rescore.mjs                                   # results.json, every model
  *   node tests/voice-eval/rescore.mjs results-kokoro-js.json            # the other run
  *   node tests/voice-eval/rescore.mjs results.json moonshine-base-wasm  # …and that model's misses
+ *   node tests/voice-eval/rescore.mjs v2/results.json --split=test      # v2: its own lists and timers, one half
  *   FOCUS_ROOT=<another checkout> node …/rescore.mjs                    # another copy of the app's js/
  *
  * Command accuracy three ways, per model (729 command clips each):
@@ -20,15 +21,20 @@ import path from 'path';
 import { pathToFileURL } from 'url';
 import { CTX, HERE, ROOT } from './common.mjs';
 
-const args = process.argv.slice(2);
+const args = process.argv.slice(2).filter(a => !a.startsWith('--'));
 const file = args.find(a => a.endsWith('.json')) || 'results.json';
 const show = args.find(a => !a.endsWith('.json'));
+const split = (process.argv.find(a => a.startsWith('--split=')) || '').slice(8);   // v2: dev · test
 const P = await import(pathToFileURL(path.join(ROOT, 'js', 'assistparse.js')).href);
 const H = await import(pathToFileURL(path.join(ROOT, 'js', 'assistheard.js')).href);
 const R = JSON.parse(fs.readFileSync(path.resolve(HERE, file), 'utf8'));
+const ctx = R.ctx ? (() => {                       // v2 results carry their own lists and timers
+  const [y, mo, d, h, mi] = R.ctx.now.match(/\d+/g).map(Number);
+  return { ...R.ctx, now: new Date(y, mo - 1, d, h, mi) };
+})() : CTX;
 
 const textOf = r => (Array.isArray(r) ? r[0] : r && r.text) || '';   // [transcript, cleaned, right, secs] or { text, secs }
-const parse = t => { try { const p = P.quickParse(t, CTX); return p ? p.actions : null; } catch (e) { return `ERR ${e.message}`; } };
+const parse = t => { try { const p = P.quickParse(t, ctx); return p ? p.actions : null; } catch (e) { return `ERR ${e.message}`; } };
 const known = [...new Set(R.clips.filter(c => c.typed).flatMap(c => parse(c.typed) || []).filter(a => a && a.task).map(a => a.task))];
 const asApp = acts => JSON.stringify(Array.isArray(acts)
   ? acts.map(a => (a.task ? { ...a, task: (P.bestMatch(a.task, known, x => x) || { item: a.task }).item } : a))
@@ -36,7 +42,7 @@ const asApp = acts => JSON.stringify(Array.isArray(acts)
 
 const stats = {}, misses = {};
 for (const c of R.clips) {
-  if (!c.typed) continue;                                  // (LibriSpeech clips aren't commands)
+  if (!c.typed || (split && c.split !== split)) continue;  // (LibriSpeech and no-speech clips aren't commands)
   const wantActs = parse(c.typed), want = JSON.stringify(wantActs);
   for (const [m, r] of Object.entries(c.models)) {
     if (/no level|parakeet-ctc-0\.6b$/.test(m)) continue; // (the level check and the broken decode)

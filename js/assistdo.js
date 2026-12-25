@@ -37,6 +37,7 @@ import { homeToggleDesktop, renderHome } from './home.js';
 import { goTab, openDigestTab, showDesktopPage, viewExists } from './views.js';
 import { openSettings } from './settings.js';
 import { bestMatch, findTime, matchScore, MATCH_MIN, minsToHHMM, parseLength, resolveDay } from './assistparse.js';
+import { namesIn } from './assistvocab.js';
 
 /* The names a message can mean: what quickParse and the model's prompt are given. */
 export function assistContext(now = new Date()) {
@@ -45,6 +46,17 @@ export function assistContext(now = new Date()) {
     lists: todoLists.filter(l => String(l.title || '').trim()).map(l => ({ title: l.title.trim(), daily: !!l.isDefault })),
     timers: timers.map(t => t.label).filter(Boolean),
   };
+}
+/* The words this device knows, for the speech model's prompt (assistvocab.js): list
+ * and timer names, and the people named in events and tasks. */
+export function assistVocab() {
+  const ctx = assistContext();
+  const texts = [];
+  const titles = evs => Object.keys(evs || {}).sort().slice(-180).forEach(k => (evs[k] || []).forEach(e => { if (e && e.title) texts.push(e.title); }));
+  titles(calEvents);
+  if (gcalIsConnected()) titles(gcalEvents);
+  todoLists.forEach(l => (l.tasks || []).forEach(t => { if (t && t.text) texts.push(t.text); }));
+  return { lists: ctx.lists.map(l => l.title), timers: ctx.timers, names: namesIn(texts.slice(-2000)) };
 }
 
 const q = s => `“${s}”`;
@@ -550,6 +562,7 @@ function ask(a, out) {
     : about === 'time' ? timeAnswer()
     : about === 'calendar' ? calendarAnswer(a.date)
     : about === 'timers' ? timersAnswer()
+    : about === 'day' ? `${calendarAnswer(a.date)}\n\n${tasksAnswer(a.date)}`   // "what do I have on friday?": both
     : tasksAnswer(a.date);
   say(out, 'answer', text);
 }

@@ -2,12 +2,19 @@
  * accuracy (quickParse(heardClean(transcript), CTX) JSON-equal to quickParse(typed
  * reference, CTX)), speed, size, common mistakes. Writes results.json and a
  * summary.json the report is written from.
- *   node score.mjs <clips dir> <transcripts dir> <out dir> */
+ *   node score.mjs <clips dir> <transcripts dir> <out dir> [--ctx=<v2 commands.json>]
+ * --ctx: the parser context from a v2 commands file (its "ctx"), instead of v1's CTX. */
 import fs from 'fs';
 import path from 'path';
-import { CTX, editDistance, getHeardClean, getQuickParse, normWords } from './common.mjs';
+import { CTX as CTX_V1, editDistance, getHeardClean, getQuickParse, normWords } from './common.mjs';
 
-const [clipsDir, trDir, outDir] = process.argv.slice(2);
+const [clipsDir, trDir, outDir] = process.argv.slice(2).filter(a => !a.startsWith('--'));
+const ctxFlag = (process.argv.find(a => a.startsWith('--ctx=')) || '').slice(6);
+const CTX = ctxFlag ? (() => {
+  const c = JSON.parse(fs.readFileSync(ctxFlag, 'utf8')).ctx;
+  const [y, mo, d, h, mi] = c.now.match(/\d+/g).map(Number);
+  return { ...c, now: new Date(y, mo - 1, d, h, mi) };
+})() : CTX_V1;
 const manifest = JSON.parse(fs.readFileSync(path.join(clipsDir, 'manifest.json'), 'utf8'));
 const qp = await getQuickParse();
 const hc = await getHeardClean();
@@ -26,7 +33,7 @@ const gotRaw = text => { const p = qp(text, CTX); return JSON.stringify(p && p.a
 
 const parseMisses = {};      // transcripts whose words were right (normalized) but whose command was wrong
 const summary = { heardClean: hc.source, ctx: { ...CTX, now: String(CTX.now) }, runs: [] };
-const results = manifest.map(c => ({ id: c.id, voice: c.voice, condition: c.cond, reference: c.say, typed: c.typed, models: {} }));
+const results = manifest.map(c => ({ id: c.id, voice: c.voice, condition: c.cond, reference: c.say, typed: c.typed, ...(c.split ? { split: c.split } : {}), models: {} }));
 const byId = Object.fromEntries(results.map(r => [r.id, r]));
 
 for (const r of runs) {
@@ -63,11 +70,16 @@ for (const r of runs) {
         if (g !== want[c.id] && c.cond !== 'librispeech') s.mistakes.push({ id: c.id, cond: c.cond, ref: c.say, heard: t.text, cleaned: hc.fn(t.text), want: want[c.id], got: g });
       }
     }
+    /* clips with no words: how often the model wrote some anyway */
+    const sil = manifest.filter(c => c.cond === 'silence' && r.clips[c.id]);
+    if (sil.length) s.silence = { clips: sil.length, wroteWords: sil.filter(c => /[a-z0-9]/i.test(r.clips[c.id].text)).length,
+      examples: sil.filter(c => /[a-z0-9]/i.test(r.clips[c.id].text)).slice(0, 8).map(c => [c.id, r.clips[c.id].text]) };
+    if (r.prompt) { s.prompt = r.prompt; s.promptTokens = r.promptTokens; }
     for (const [cond, a] of Object.entries(agg)) {
       s.conds[cond] = { clips: a.n, wer: a.errs / a.words, exact: a.exact / a.n, secsPerClip: a.secs / a.n, rtf: a.secs / a.audio,
         ...(a.cmdN ? { cmdAcc: a.cmdOk / a.cmdN, cmdAccIgnoringCase: a.cmdOkCI / a.cmdN, cmdAccNoClean: a.cmdOkRaw / a.cmdN, cmdAccWithFixes: a.cmdOkFix / a.cmdN, cmdN: a.cmdN, cmdOk: a.cmdOk } : {}) };
     }
-    const all = Object.entries(agg).filter(([k]) => k !== 'librispeech').map(([, a]) => a);
+    const all = Object.entries(agg).filter(([k]) => k !== 'librispeech' && k !== 'silence').map(([, a]) => a);
     const tot = all.reduce((x, a) => ({ errs: x.errs + a.errs, words: x.words + a.words, ok: x.ok + a.cmdOk, okCI: x.okCI + a.cmdOkCI, okRaw: x.okRaw + a.cmdOkRaw, fix: x.fix + a.cmdOkFix, n: x.n + a.cmdN, secs: x.secs + a.secs, clips: x.clips + a.n }), { errs: 0, words: 0, ok: 0, okCI: 0, okRaw: 0, fix: 0, n: 0, secs: 0, clips: 0 });
     s.commands = { wer: tot.errs / tot.words, cmdAcc: tot.ok / tot.n, cmdAccIgnoringCase: tot.okCI / tot.n, cmdAccNoClean: tot.okRaw / tot.n, cmdAccWithFixes: tot.fix / tot.n, secsPerClip: tot.secs / tot.clips, clips: tot.clips };
     s.byVoice = Object.fromEntries(Object.entries(byVoice).map(([v, a]) => [v, { clips: a.n, wer: a.errs / a.words, cmdAcc: a.ok / a.n, cmdAccIgnoringCase: a.okCI / a.n, ok: a.ok, okCI: a.okCI, errs: a.errs, words: a.words }]));
@@ -84,7 +96,7 @@ fs.mkdirSync(outDir, { recursive: true });
 // one line per clip (small enough to keep in the repo): models[run] = [transcript, cleaned, command right (1/0, null for LibriSpeech), seconds]
 const compact = results.map(c => ({ ...c, models: Object.fromEntries(Object.entries(c.models).map(([k, m]) => [k, [m.text, m.cleaned ?? null, m.ok === undefined ? null : m.ok ? 1 : 0, m.secs]])) }));
 fs.writeFileSync(path.join(outDir, 'results.json'), '{"about":' + JSON.stringify('Per clip: the reference (what the TTS voice said), the typed form its command is checked against, and for each model run [transcript, heardClean(transcript), command right 1/0 (null: LibriSpeech, no command), seconds on CPU]. Audio is not kept in the repo; make_clips.py rebuilds it.') +
-  ',\n"heardClean":' + JSON.stringify(hc.source) + ',\n"clips":[\n' + compact.map(c => JSON.stringify(c)).join(',\n') + '\n]}\n');
+  ',\n"heardClean":' + JSON.stringify(hc.source) + (ctxFlag ? ',\n"ctx":' + JSON.stringify(JSON.parse(fs.readFileSync(ctxFlag, 'utf8')).ctx) : '') + ',\n"clips":[\n' + compact.map(c => JSON.stringify(c)).join(',\n') + '\n]}\n');
 fs.writeFileSync(path.join(outDir, 'summary.json'), JSON.stringify(summary, null, 1));
 for (const s of summary.runs) {
   if (s.loadError) { console.log(s.run, 'LOAD ERROR', s.loadError.split('\n')[0]); continue; }

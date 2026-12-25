@@ -10,6 +10,7 @@
  * and isn't kept. */
 import { isMobileLayout } from './util.js';
 import { aiCacheForget, aiIsDownloadError, aiLib, aiPickDevice, aiProgressAdder, aiReadableError } from './assistai.js';
+import { voicePrompt } from './assistvocab.js';
 
 /* dtype per device as in Transformers.js's own demos (moonshine-web, realtime-whisper-webgpu):
  * the encoder in full precision, the decoder 4-bit on the graphics chip, 8-bit on the processor. */
@@ -24,6 +25,7 @@ export const VOICE_MODELS = {
     id: 'onnx-community/whisper-small.en', label: 'Accurate', size: 'up to 0.6 GB', note: 'Gets the most words right. Best on a computer.',
     dtype: { webgpu: { encoder_model: 'fp32', decoder_model_merged: 'q4' }, wasm: { encoder_model: 'q8', decoder_model_merged: 'q8' } },
     options: secs => ({ max_new_tokens: Math.min(96, Math.max(24, Math.ceil(secs * 6) + 12)) }),   // (and no runaway on a long pause)
+    prompt: false,   // the vocabulary prompt (assistvocab.js): off until tests/voice-eval/v2 says it helps
   },
 };
 const VOICE_PREFS_KEY = 'focus-assistant-voice';
@@ -85,12 +87,26 @@ async function loadVoiceEngine(onProgress, size) {
   } catch (e) { throw new Error(aiReadableError(e, 'model').replace('(try Small)', '')); }
   return {
     device,
-    async transcribe(audio) {
-      const out = await asr(audio, M.options(audio.length / RATE));
+    async transcribe(audio, prompt = '') {
+      const opts = M.options(audio.length / RATE);
+      const out = M.prompt && prompt ? await whisperWithPrompt(asr, audio, prompt, opts.max_new_tokens) : await asr(audio, opts);
       return String((out && out.text) || '').replace(/\s+/g, ' ').trim();
     },
     async dispose() { try { await asr.dispose(); } catch (e) {} },
   };
+}
+/* Whisper with the words this device knows (assistvocab.js) as its prompt: the start
+ * tokens the model would use anyway, after <|startofprev|> and the prompt, and only the
+ * tokens after them read back (the pipeline would write the prompt out with the words).
+ * Measured with tests/voice-eval/transcribe.mjs --prompt, which runs this same way. */
+async function whisperWithPrompt(asr, audio, prompt, max_new_tokens) {
+  const { input_features } = await asr.processor(audio);
+  const tok = asr.tokenizer, model = asr.model;
+  const multilingual = !!(model.generation_config && model.generation_config.is_multilingual);
+  const init = model._retrieve_init_tokens(model._prepare_generation_config(null, multilingual ? { language: 'en', task: 'transcribe' } : {}));
+  const ids = [tok.convert_tokens_to_ids('<|startofprev|>'), ...tok.encode(' ' + prompt.trim(), { add_special_tokens: false }), ...init];
+  const out = await model.generate({ inputs: input_features, decoder_input_ids: ids, max_new_tokens });
+  return { text: tok.decode(Array.from(out.tolist()[0], Number).slice(ids.length), { skip_special_tokens: true }) };
 }
 let voiceLoader = loadVoiceEngine;           // (let: tests put in a stand-in)
 
@@ -171,10 +187,11 @@ export function voiceLevel(audio) {
   for (let i = 0; i < audio.length; i++) out[i] = audio[i] * gain;
   return out;
 }
-/* What was said, written down ('' for nothing). */
-export async function voiceTranscribe(audio) {
+/* What was said, written down ('' for nothing). vocab: { lists, timers, names } this
+ * device knows, for a model that takes a prompt (assistvocab.js). */
+export async function voiceTranscribe(audio, vocab = null) {
   const engine = await voiceEnsure();
-  const text = await engine.transcribe(voiceLevel(audio));
+  const text = await engine.transcribe(voiceLevel(audio), vocab ? voicePrompt(vocab) : '');
   voiceTouch();
   return text;
 }

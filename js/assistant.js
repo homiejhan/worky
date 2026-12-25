@@ -6,7 +6,7 @@
  * conversation lives on this page only: it isn't saved or synced. Not in the
  * desktop app's overlay panel. Settings → Assistant is drawn here too. */
 import { $, escAttr, isMobileLayout } from './util.js';
-import { assistContext, runActions } from './assistdo.js';
+import { assistContext, assistVocab, runActions } from './assistdo.js';
 import { findDay, quickParse } from './assistparse.js';
 import { heardClean } from './assistheard.js';
 import {
@@ -302,7 +302,7 @@ export async function assistMicTap() {
   if (!got.heard) { voicePhase = ''; paintMic(); voiceLine('I didn’t hear anything. Press the microphone and try again.'); return; }
   voicePhase = 'writing'; paintMic(); voiceLine('Writing it down…');
   let heard = '';
-  try { heard = await voiceTranscribe(got.audio); }
+  try { heard = await voiceTranscribe(got.audio, assistVocab()); }   // (the words you use, for a model that takes a hint)
   catch (e) { voicePhase = ''; paintMic(); voiceLine(`Voice couldn’t load: ${voiceError || e.message}`); return; }
   voicePhase = ''; paintMic(); voiceLine('');
   const text = heardClean(heard);                    // number words as digits, misheard command words put right

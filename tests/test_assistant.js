@@ -82,7 +82,9 @@ const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
     ['dentist tuesday 3 to 4', '[{"do":"add_event","title":"Dentist","date":"2026-12-22","start":"15:00","end":"16:00"}]'],
     ['remind me to call mom at 5', '[{"do":"add_event","title":"Call mom","date":"2026-12-17","start":"17:00","end":null}]'],
     ['standup 9-9:30 tomorrow', '[{"do":"add_event","title":"Standup","date":"2026-12-18","start":"09:00","end":"09:30"}]'],
-    ['schedule dentist tuesday', '[{"do":"add_event","title":"dentist","date":"2026-12-22","start":null,"end":null}]'],
+    ['schedule dentist tuesday', '[{"do":"add_event","title":"Dentist","date":"2026-12-22","start":null,"end":null}]'],
+    ['schedule a vet appointment for saturday', '[{"do":"add_event","title":"Vet appointment","date":"2026-12-19","start":null,"end":null}]'],
+    ['put coffee beans on my groceries list', '[{"do":"add_task","text":"coffee beans","list":"Groceries"}]'],
     ['spent $12 on lunch', '[{"do":"spend","amount":12,"title":"lunch"}]'],
     ['spent 30 on gas', '[{"do":"spend","amount":30,"title":"gas"}]'],
     ['spent about $12 on lunch', '[{"do":"spend","amount":12,"title":"lunch"}]'],
@@ -100,6 +102,9 @@ const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
     ["what's left today?", '[{"do":"ask","about":"tasks","date":"2026-12-17"}]'],
     ['how much can I spend today?', '[{"do":"ask","about":"budget"}]'],
     ["what's on my calendar tomorrow?", '[{"do":"ask","about":"calendar","date":"2026-12-18"}]'],
+    ['what do I have on friday', '[{"do":"ask","about":"day","date":"2026-12-18"}]'],
+    ['what do I have today', '[{"do":"ask","about":"day","date":"2026-12-17"}]'],
+    ['what do I have to do tomorrow', '[{"do":"ask","about":"tasks","date":"2026-12-18"}]'],
     ['when will I finish?', '[{"do":"ask","about":"time"}]'],
     ['open budget', '[{"do":"open","view":"budget"}]'],
     ["I'm up", '[{"do":"woke_up"}]'],
@@ -202,6 +207,14 @@ const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
   ok(P.matchScore('cardio', 'Car wash') < P.MATCH_MIN, 'but “cardio” is not “Car wash” (it only starts like it)');
   ok(P.matchScore('eggs', 'Errands') < P.MATCH_MIN && P.matchScore('milk', 'Groceries') < P.MATCH_MIN, 'and unrelated words stay unrelated');
   ok(P.matchScore('studying', 'Study') >= 0.95 && P.matchScore('working', 'Work') >= 0.95, '“studying” is Study, “working” is Work');
+
+  /* the words a speech model may be told about (assistvocab.js) */
+  const VOC = await import(pathToFileURL(path.join(ROOT, 'js', 'assistvocab.js')).href);
+  eq(VOC.namesIn(['call Priya', 'Lunch with Darnell', 'text Marcus about Friday', 'call Priya back', 'Dinner with Mom', 'Meeting with Yusuf']).join(), 'Priya,Yusuf,Marcus,Darnell',
+    'names come from tasks and events: the people in them, most used first (not days, Mom or the first word)');
+  eq(VOC.voicePrompt({ lists: ['Groceries', 'Errands'], timers: ['Study', 'groceries'], names: ['Priya'] }), 'Groceries, Errands, Study, Priya.', 'the prompt: each known word once, in one line');
+  eq(VOC.voicePrompt({}), '', 'and nothing when nothing is known');
+  ok(VOC.voicePrompt({ names: Array.from({ length: 200 }, (_, i) => 'Name' + i) }).length <= 362, 'it stays short');
 
   console.log('\n── 2c. What the speech models really wrote (tests/voice-eval: two runs, 729 spoken commands each) ──');
   const ectx = { now, lists: [{ title: 'Groceries' }, { title: 'Errands' }, { title: 'Deadlines' }, { title: 'Morning', daily: true }], timers: ['Productivity Timer', 'Study', 'Work'] };
@@ -358,6 +371,8 @@ const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
 
   reply = await send("what's left today?");
   ok(/Morning: Stretch, Gym, Shower/.test(text(reply)), 'what’s left today, from the lists themselves');
+  reply = await send('what do I have today?');
+  ok(/calendar|:\s*\d/i.test(text(reply)) && /Morning: Stretch, Gym, Shower/.test(text(reply)), '“what do I have today?”: the calendar and the tasks both');
   reply = await send('how much can I spend today?');
   ok(/\$/.test(text(reply)) && /Total balance/.test(text(reply)), 'the budget, from Budget’s numbers');
   reply = await send('when will I finish?');
@@ -605,6 +620,15 @@ const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
     ok(given && Math.abs(given[100] - 0.9) < 1e-6, 'a quiet recording is raised to a steady level before the model hears it');
     eq(vw.voiceLevel(new Float32Array([0.6, -0.7])).join(), new Float32Array([0.6, -0.7]).join(), 'a recording loud enough is left as it is');
     ok(Math.abs(vw.voiceLevel(new Float32Array([0.01]))[0] - 0.2) < 1e-6, 'and a very faint one is raised at most 20 times (not all its noise up to full)');
+    await until(() => !vw.eval('assistBusy'));
+
+    vw.eval(`todoLists[0].tasks.push({ id: nextTodoId(), text: 'call Priya', done: false }, { id: nextTodoId(), text: 'Lunch with Darnell', done: false })`);
+    let hint = null;
+    vw.voiceLoader = async () => ({ device: 'wasm', transcribe: async (a, p) => { hint = p; return 'add tea to groceries'; }, dispose: async () => {} });
+    vw.voiceUnload();
+    mic.click();
+    await until(() => hint !== null);
+    ok(/Groceries/.test(hint) && /Priya/.test(hint) && /Darnell/.test(hint), 'the model is offered the words you use: list names and the people in your tasks');
     await until(() => !vw.eval('assistBusy'));
 
     const r = await vw.voiceResample(new Float32Array(48000).fill(0.5), 48000);

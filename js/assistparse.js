@@ -363,6 +363,8 @@ function askOf(s, now) {
   if (/\b(calendar|schedule|agenda|events?|meetings?|appointments?)\b/.test(q) && /\b(what|whats|what's|any|anything|show|do i have|is there|how)\b|\?$/.test(q)) return { do: 'ask', about: 'calendar', date };
   if (/^(what'?s|whats|what is) (next|coming up|up next)\b/.test(q)) return { do: 'ask', about: 'calendar', date };
   if (/\b(what('?s| is| do i have| else)? (left|remaining|due|still to do|to do)|tasks? (left|remaining|for today|today|tomorrow|due)|what do i (still )?(have|need) to do|what('?s| is) on my (list|plate)|what should i do)\b/.test(q)) return { do: 'ask', about: 'tasks', date };
+  /* "what do I have on friday?": the day, events and tasks both */
+  if (/^(what do i have|what have i got|what am i doing|what'?s my day( look(ing)?)?( like)?|what does my day look like)\b/.test(q)) return { do: 'ask', about: 'day', date };
   return null;
 }
 
@@ -479,12 +481,13 @@ function quickParseOne(message, ctx) {
         return one({ do: 'add_event', title: title.charAt(0).toUpperCase() + title.slice(1), date: day ? day.key : calDateKey(now), start: minsToHHMM(t.start), end: t.end !== null ? minsToHHMM(t.end) : null });
       }
     } else if (eventVerb.test(bare) || calWords.test(bare)) {
-      const title = cleanText(body.replace(eventVerb, '').replace(/^add\s+/i, ''));
-      if (title) return one({ do: 'add_event', title, date: day ? day.key : null, start: null, end: null });
+      let title = cleanText(body.replace(eventVerb, '').replace(/^add\s+/i, ''));
+      title = title.replace(/^(an?|the)\s+/i, (x) => (title.split(' ').length > 1 ? '' : x));     // "schedule a vet appointment …"
+      if (title) return one({ do: 'add_event', title: title.charAt(0).toUpperCase() + title.slice(1), date: day ? day.key : null, start: null, end: null });
     }
   }
 
-  if ((m = bare.match(/^(?:add|new task|new|todo|to-do|to do|task|remind me to|remember to|i need to|need to|i have to|i gotta|create)\s*:?\s+(.+)$/i))) {
+  if ((m = bare.match(/^(?:add|put|new task|new|todo|to-do|to do|task|remind me to|remember to|i need to|need to|i have to|i gotta|create)\s*:?\s+(.+)$/i))) {
     let body = m[1];
     let list;
     const day = findDay(body, now);

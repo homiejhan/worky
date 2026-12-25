@@ -35,6 +35,7 @@ const SHELL_FILES = [
   './js/assistant.js',
   './js/assistdo.js',
   './js/assistheard.js',
+  './js/assistvocab.js',
   './js/assistparse.js',
   './js/assistvoice.js',
   './js/bank.js',

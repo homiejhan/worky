@@ -5,12 +5,22 @@
  * so a later run's load time is from the disk cache.
  *   NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt \
  *     node transcribe.mjs <model key> <clips dir> <out dir> [--no-level] [--only=cond,cond] [--voices=v,v] [--prefetch]
+ *       [--prompt=lists|names --vocab=<file>] [--manual] [--repo=<hf repo> --dtype=<json> --name=<key>]
  * The clips dir holds manifest.json ([{ id, voice, cond, ref, file }]) and each
- * clip as raw little-endian Float32 at 16 kHz. Writes <out>/<key>[-nolevel].json. */
+ * clip as raw little-endian Float32 at 16 kHz. Writes <out>/<key>[+prompt-…][-nolevel].json.
+ *
+ * --prompt: Whisper only. Gives the model a vocabulary prompt built by the app's own
+ *   js/assistvocab.js voicePrompt() from --vocab (a JSON file with lists, timers and
+ *   names, or a v2 commands file with "vocab"): "lists" = list and timer names, "names" =
+ *   those plus people's names. Decodes the way the app does it: <|startofprev|> + prompt
+ *   + the model's start tokens as decoder_input_ids, then only the new tokens are read.
+ * --manual: that same path with no prompt (to check it matches the pipeline).
+ * --repo/--dtype/--name: try a model that isn't in MODELS (lite-whisper, cohere_asr, …). */
 import fs from 'fs';
 import path from 'path';
+import { pathToFileURL } from 'url';
 import { env, pipeline } from '@huggingface/transformers';
-import { appPad, voiceLevel } from './common.mjs';
+import { appPad, ROOT, voiceLevel } from './common.mjs';
 
 /* Generate options per clip, as VOICE_MODELS: Fast (moonshine) is the default; Accurate (whisper-small.en) has its own */
 const FAST_OPTS = secs => ({ max_new_tokens: Math.max(16, Math.ceil(secs * 8) + 8) });
@@ -64,18 +74,46 @@ async function ctcGreedy(asr, audio) {
   return { text: asr.tokenizer.decode(ids, { skip_special_tokens: true }).trim() };
 }
 
+/* Whisper with a prompt, as js/assistvoice.js runs it: the start tokens the model would
+ * use anyway, after <|startofprev|> and the prompt; only the tokens after them are read. */
+export async function whisperWithPrompt(asr, audio, prompt, max_new_tokens) {
+  const { input_features } = await asr.processor(audio);
+  const tok = asr.tokenizer, model = asr.model;
+  const multilingual = !!(model.generation_config && model.generation_config.is_multilingual);
+  const init = model._retrieve_init_tokens(model._prepare_generation_config(null, multilingual ? { language: 'en', task: 'transcribe' } : {}));
+  const ids = prompt
+    ? [tok.convert_tokens_to_ids('<|startofprev|>'), ...tok.encode(' ' + prompt.trim(), { add_special_tokens: false }), ...init]
+    : init;
+  const out = await model.generate({ inputs: input_features, decoder_input_ids: ids, max_new_tokens });
+  const seq = Array.from(out.tolist()[0], Number).slice(ids.length);
+  return { text: tok.decode(seq, { skip_special_tokens: true }).trim(), promptTokens: ids.length - init.length };
+}
+
 async function main() {
-  const [key, clipsDir, outDir, ...flags] = process.argv.slice(2);
-  const spec = MODELS[key];
-  if (!spec) throw new Error('unknown model ' + key);
+  const [key0, clipsDir, outDir, ...flags] = process.argv.slice(2);
+  const flag = name => { const f = flags.find(x => x.startsWith(`--${name}=`)); return f ? f.slice(name.length + 3) : ''; };
+  const custom = flag('repo') ? { repo: flag('repo'), dtype: flag('dtype') ? JSON.parse(flag('dtype')) : 'q8', seq2seq: true } : null;
+  const spec = custom || MODELS[key0];
+  if (!spec) throw new Error('unknown model ' + key0);
+  const promptKind = flag('prompt');                 // '' · lists · names
+  const manual = promptKind !== '' || flags.includes('--manual');
+  let prompt = '';
+  if (promptKind) {
+    const { voicePrompt } = await import(pathToFileURL(path.join(ROOT, 'js', 'assistvocab.js')).href);
+    const v = JSON.parse(fs.readFileSync(flag('vocab'), 'utf8'));
+    const vocab = v.vocab || v;
+    prompt = voicePrompt({ lists: vocab.lists, timers: vocab.timers, names: promptKind === 'names' ? vocab.names : [] });
+    if (!prompt) throw new Error('empty prompt from ' + flag('vocab'));
+  }
+  const key = (flag('name') || key0) + (promptKind ? `+prompt-${promptKind}` : manual ? '+manual' : '');
   const level = !flags.includes('--no-level');
   const only = (flags.find(f => f.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean);
   const voices = (flags.find(f => f.startsWith('--voices=')) || '').slice(9).split(',').filter(Boolean);   // a subset for slow configs
   const prefetch = flags.includes('--prefetch');     // download and load only, no clips
   const cacheRoot = process.env.EVAL_CACHE || path.join(outDir, '..', 'hf-cache');
-  env.cacheDir = path.join(cacheRoot, key);          // one cache per config: its size is what this config downloads
+  env.cacheDir = path.join(cacheRoot, flag('name') || key0);   // one cache per model config: its size is what this config downloads
   env.allowLocalModels = false;
-  const out = { key, repo: spec.repo, dtype: spec.dtype, level, ...(voices.length ? { voices } : {}), device: 'cpu (onnxruntime-node)', clips: {} };
+  const out = { key, repo: spec.repo, dtype: spec.dtype, level, ...(prompt ? { prompt } : {}), ...(manual ? { decode: 'manual (as the app)' } : {}), ...(voices.length ? { voices } : {}), device: 'cpu (onnxruntime-node)', clips: {} };
   const t0 = Date.now();
   let asr;
   try {
@@ -107,8 +145,10 @@ async function main() {
     let text = '', err;
     try {
       const r = spec.ctcFix ? await ctcGreedy(asr, audio)
+        : manual ? await whisperWithPrompt(asr, audio, prompt, (spec.options || FAST_OPTS)(secs).max_new_tokens)
         : await asr(audio, spec.seq2seq ? (spec.options || FAST_OPTS)(secs) : {});
       text = String((r && r.text) || '').replace(/\s+/g, ' ').trim();
+      if (r && r.promptTokens !== undefined) out.promptTokens = r.promptTokens;
     } catch (e) { err = String(e && e.message || e); }
     out.clips[c.id] = { text, secs: Number(process.hrtime.bigint() - t) / 1e9, audioSecs: secs, ...(err ? { error: err } : {}) };
     if (++i % 50 === 0) console.error(key, i, c.id, JSON.stringify(text));

@@ -1,0 +1,6 @@
+{
+ "about": "What a Whisper prompt may know for the v1 commands (commands.json): the lists and timers in common.mjs CTX, and the people named in the commands, as if they were already in the user's tasks and events.",
+ "lists": ["Groceries", "Errands", "Deadlines", "Morning"],
+ "timers": ["Productivity Timer", "Study", "Work"],
+ "names": ["Priya", "Siobhan", "Marcus", "Darnell", "Mateo"]
+}

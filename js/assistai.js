@@ -229,7 +229,7 @@ add_event: title, date, start ("15:00"), end ("16:00" or null)
 spend: amount (a number), title (what it was for)
 open: view ("home", "timers", "lists", "daily", "calendar", "budget", "digest" or "settings")
 woke_up: no fields; the user just got up
-ask: about ("tasks", "time", "budget", "calendar" or "timers"), date (or null)
+ask: about ("tasks", "time", "budget", "calendar", "timers", or "day" for a whole day: events and tasks), date (or null)
 reply: text, a short answer when nothing above fits
 
 One action per request in the message. Use the user's own words for names. Never make up tasks.`;
@@ -303,7 +303,7 @@ function fixAction(a) {
     case 'woke_up': return { do: kind };
     case 'ask': {
       const about = str(a.about).toLowerCase();
-      return ['tasks', 'time', 'budget', 'calendar', 'timers'].includes(about) ? { do: kind, about, date: opt(a.date) } : null;
+      return ['tasks', 'time', 'budget', 'calendar', 'timers', 'day'].includes(about) ? { do: kind, about, date: opt(a.date) } : null;
     }
     case 'reply': return opt(a.text) ? { do: kind, text: opt(a.text).slice(0, 400) } : null;
     default: return null;
