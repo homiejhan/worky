@@ -1,0 +1,1232 @@
+{
+ "heardClean": "js/assistheard.js",
+ "ctx": {
+  "now": "Thu Dec 17 2026 15:40:00 GMT+0000 (Coordinated Universal Time)",
+  "lists": [
+   {
+    "title": "Groceries"
+   },
+   {
+    "title": "Errands"
+   },
+   {
+    "title": "Deadlines"
+   },
+   {
+    "title": "Morning",
+    "daily": true
+   }
+  ],
+  "timers": [
+   "Productivity Timer",
+   "Study",
+   "Work"
+  ]
+ },
+ "runs": [
+  {
+   "run": "whisper-small.en-app-wasm+prompt-names-title",
+   "key": "whisper-small.en-app-wasm+prompt-names-title",
+   "level": true,
+   "repo": "onnx-community/whisper-small.en",
+   "dtype": {
+    "encoder_model": "q8",
+    "decoder_model_merged": "q8"
+   },
+   "loadSecs": 3.446,
+   "cacheBytes": 251769085,
+   "onnxFiles": [
+    [
+     "onnx-community/whisper-small.en/onnx/decoder_model_merged_quantized.onnx",
+     156750076
+    ],
+    [
+     "onnx-community/whisper-small.en/onnx/encoder_model_quantized.onnx",
+     92326170
+    ]
+   ],
+   "conds": {
+    "clean": {
+     "clips": 243,
+     "wer": 0.031462585034013606,
+     "exact": 0.8765432098765432,
+     "secsPerClip": 1.4698295871563791,
+     "rtf": 0.48713664713447924,
+     "cmdAcc": 0.8806584362139918,
+     "cmdAccIgnoringCase": 0.9588477366255144,
+     "cmdAccNoClean": 0.7366255144032922,
+     "cmdAccWithFixes": 0.9588477366255144,
+     "cmdN": 243,
+     "cmdOk": 214
+    },
+    "silence": {
+     "clips": 20,
+     "wer": null,
+     "exact": 0,
+     "secsPerClip": 1.7108225819,
+     "rtf": 0.6280646464854125
+    }
+   },
+   "mistakes": [
+    {
+     "ref": "standup tomorrow at nine fifteen",
+     "heard": "Stand up tomorrow at 9.15.",
+     "cleaned": "stand up tomorrow at 9:15.",
+     "got": "[{\"do\":\"add_event\",\"title\":\"Stand up\",\"date\":\"2026-12-18\",\"start\":\"09:15\",\"end\":null}]",
+     "want": "[{\"do\":\"add_event\",\"title\":\"Standup\",\"date\":\"2026-12-18\",\"start\":\"09:15\",\"end\":null}]",
+     "n": 3,
+     "conds": {
+      "clean": 3
+     }
+    },
+    {
+     "ref": "dinner with mom sunday at six thirty",
+     "heard": "Dinner with Mom Sunday at 6.30.",
+     "cleaned": "dinner with Mom Sunday at 6:30.",
+     "got": "[{\"do\":\"add_event\",\"title\":\"Dinner with Mom\",\"date\":\"2026-12-20\",\"start\":\"18:30\",\"end\":null}]",
+     "want": "[{\"do\":\"add_event\",\"title\":\"Dinner with mom\",\"date\":\"2026-12-20\",\"start\":\"18:30\",\"end\":null}]",
+     "n": 3,
+     "conds": {
+      "clean": 3
+     }
+    },
+    {
+     "ref": "study group friday from five to seven",
+     "heard": "Study Group Friday from 5 to 7.",
+     "cleaned": "study Group Friday from 5 to 7.",
+     "got": "[{\"do\":\"add_event\",\"title\":\"Study Group\",\"date\":\"2026-12-18\",\"start\":\"17:00\",\"end\":\"19:00\"}]",
+     "want": "[{\"do\":\"add_event\",\"title\":\"Study group\",\"date\":\"2026-12-18\",\"start\":\"17:00\",\"end\":\"19:00\"}]",
+     "n": 3,
+     "conds": {
+      "clean": 3
+     }
+    },
+    {
+     "ref": "add return library books to errands",
+     "heard": "Add Return Library Books to Errands.",
+     "cleaned": "add Return Library Books to Errands.",
+     "got": "[{\"do\":\"add_task\",\"text\":\"Return Library Books\",\"list\":\"Errands\"}]",
+     "want": "[{\"do\":\"add_task\",\"text\":\"return library books\",\"list\":\"Errands\"}]",
+     "n": 2,
+     "conds": {
+      "clean": 2
+     }
+    },
+    {
+     "ref": "add renew passport to deadlines",
+     "heard": "Add Renew Passport to Deadlines.",
+     "cleaned": "add Renew Passport to Deadlines.",
+     "got": "[{\"do\":\"add_task\",\"text\":\"Renew Passport\",\"list\":\"Deadlines\"}]",
+     "want": "[{\"do\":\"add_task\",\"text\":\"renew passport\",\"list\":\"Deadlines\"}]",
+     "n": 2,
+     "conds": {
+      "clean": 2
+     }
+    },
+    {
+     "ref": "what's on my calendar friday",
+     "heard": "What's on my calendar, Fred?",
+     "cleaned": "what's on my calendar, Fred?",
+     "got": "[{\"do\":\"ask\",\"about\":\"calendar\"}]",
+     "want": "[{\"do\":\"ask\",\"about\":\"calendar\",\"date\":\"2026-12-18\"}]",
+     "n": 2,
+     "conds": {
+      "clean": 2
+     }
+    },
+    {
+     "ref": "uncheck cardio",
+     "heard": "Uncheck Cardio.",
+     "cleaned": "uncheck Cardio.",
+     "got": "[{\"do\":\"check_task\",\"task\":\"Cardio\",\"done\":false}]",
+     "want": "[{\"do\":\"check_task\",\"task\":\"cardio\",\"done\":false}]",
+     "n": 2,
+     "conds": {
+      "clean": 2
+     }
+    },
+    {
+     "ref": "add pick up dry cleaning to errands",
+     "heard": "Add Pickup Dry Cleaning to Errands.",
+     "cleaned": "add Pick up Dry Cleaning to Errands.",
+     "got": "[{\"do\":\"add_task\",\"text\":\"Pick up Dry Cleaning\",\"list\":\"Errands\"}]",
+     "want": "[{\"do\":\"add_task\",\"text\":\"pick up dry cleaning\",\"list\":\"Errands\"}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "add return library books to errands",
+     "heard": "Add Return library books to Errands.",
+     "cleaned": "add Return library books to Errands.",
+     "got": "[{\"do\":\"add_task\",\"text\":\"Return library books\",\"list\":\"Errands\"}]",
+     "want": "[{\"do\":\"add_task\",\"text\":\"return library books\",\"list\":\"Errands\"}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "add submit the grant report to deadlines",
+     "heard": "Add Submit the Grant Report to Deadlines.",
+     "cleaned": "add Submit the Grant Report to Deadlines.",
+     "got": "[{\"do\":\"add_task\",\"text\":\"Submit the Grant Report\",\"list\":\"Deadlines\"}]",
+     "want": "[{\"do\":\"add_task\",\"text\":\"submit the grant report\",\"list\":\"Deadlines\"}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "doctor appointment wednesday at eleven",
+     "heard": "Doctor Appointment Wednesday at 11.",
+     "cleaned": "doctor Appointment Wednesday at 11.",
+     "got": "[{\"do\":\"add_event\",\"title\":\"Doctor Appointment\",\"date\":\"2026-12-23\",\"start\":\"11:00\",\"end\":null}]",
+     "want": "[{\"do\":\"add_event\",\"title\":\"Doctor appointment\",\"date\":\"2026-12-23\",\"start\":\"11:00\",\"end\":null}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "piano lesson tomorrow from four to five",
+     "heard": "Piano Lessened Tomorrow from 4 to 5.",
+     "cleaned": "piano Lessened Tomorrow from 4 to 5.",
+     "got": "[{\"do\":\"add_event\",\"title\":\"Piano Lessened\",\"date\":\"2026-12-18\",\"start\":\"16:00\",\"end\":\"17:00\"}]",
+     "want": "[{\"do\":\"add_event\",\"title\":\"Piano lesson\",\"date\":\"2026-12-18\",\"start\":\"16:00\",\"end\":\"17:00\"}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "mark cardio as done",
+     "heard": "Marc Cardio is done.",
+     "cleaned": "mark Cardio as done.",
+     "got": "[{\"do\":\"check_task\",\"task\":\"Cardio\",\"done\":true}]",
+     "want": "[{\"do\":\"check_task\",\"task\":\"cardio\",\"done\":true}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "mark cardio as done",
+     "heard": "Mark Cardio has done.",
+     "cleaned": "mark Cardio as done.",
+     "got": "[{\"do\":\"check_task\",\"task\":\"Cardio\",\"done\":true}]",
+     "want": "[{\"do\":\"check_task\",\"task\":\"cardio\",\"done\":true}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "check off call Priya",
+     "heard": "Check off Call Priya.",
+     "cleaned": "check off Call Priya.",
+     "got": "[{\"do\":\"check_task\",\"task\":\"Call Priya\",\"done\":true}]",
+     "want": "[{\"do\":\"check_task\",\"task\":\"call Priya\",\"done\":true}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "check off call Priya",
+     "heard": "Check off Cool Priya.",
+     "cleaned": "check off Cool Priya.",
+     "got": "[{\"do\":\"check_task\",\"task\":\"Cool Priya\",\"done\":true}]",
+     "want": "[{\"do\":\"check_task\",\"task\":\"call Priya\",\"done\":true}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "check off call Priya",
+     "heard": "Check off Cold Prayer.",
+     "cleaned": "check off Cold Prayer.",
+     "got": "[{\"do\":\"check_task\",\"task\":\"Cold Prayer\",\"done\":true}]",
+     "want": "[{\"do\":\"check_task\",\"task\":\"call Priya\",\"done\":true}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "uncheck cardio",
+     "heard": "Uncheck Cardia.",
+     "cleaned": "uncheck Cardia.",
+     "got": "[{\"do\":\"check_task\",\"task\":\"Cardia\",\"done\":false}]",
+     "want": "[{\"do\":\"check_task\",\"task\":\"cardio\",\"done\":false}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "help",
+     "heard": "Help with",
+     "cleaned": "help with",
+     "got": "null",
+     "want": "[{\"do\":\"help\"}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    }
+   ],
+   "voices": "all",
+   "silence": {
+    "clips": 20,
+    "wroteWords": 20,
+    "examples": [
+     [
+      "sil00-tone",
+      "Shh, Shh, Shh, Shh, Shh, Shh, Shh, Shh, Sh"
+     ],
+     [
+      "sil01-bursts",
+      "Shh, shh."
+     ],
+     [
+      "sil02-tone",
+      "Shh."
+     ],
+     [
+      "sil03-bursts",
+      "I'm going to do a little bit of a quick look at the results."
+     ],
+     [
+      "sil04-tone",
+      "I'm going to do a little bit of a deep breath."
+     ],
+     [
+      "sil05-bursts",
+      "Shh!"
+     ],
+     [
+      "sil06-tone",
+      "I'm going to do a little bit of a deep breath."
+     ],
+     [
+      "sil07-bursts",
+      "Shh! Shh!"
+     ]
+    ]
+   },
+   "prompt": "Groceries, Errands, Deadlines, Morning, Productivity Timer, Study, Work, Priya, Siobhan, Marcus, Darnell, Mateo.",
+   "promptTokens": 38,
+   "commands": {
+    "wer": 0.031462585034013606,
+    "cmdAcc": 0.8806584362139918,
+    "cmdAccIgnoringCase": 0.9588477366255144,
+    "cmdAccNoClean": 0.7366255144032922,
+    "cmdAccWithFixes": 0.9588477366255144,
+    "secsPerClip": 1.4698295871563791,
+    "clips": 243
+   },
+   "byVoice": {
+    "am_michael": {
+     "clips": 61,
+     "wer": 0.03793103448275862,
+     "cmdAcc": 0.8852459016393442,
+     "cmdAccIgnoringCase": 0.9672131147540983,
+     "ok": 54,
+     "okCI": 59,
+     "errs": 11,
+     "words": 290
+    },
+    "bf_emma": {
+     "clips": 61,
+     "wer": 0.029801324503311258,
+     "cmdAcc": 0.8852459016393442,
+     "cmdAccIgnoringCase": 0.9508196721311475,
+     "ok": 54,
+     "okCI": 58,
+     "errs": 9,
+     "words": 302
+    },
+    "bm_george": {
+     "clips": 61,
+     "wer": 0.026578073089700997,
+     "cmdAcc": 0.8688524590163934,
+     "cmdAccIgnoringCase": 0.9672131147540983,
+     "ok": 53,
+     "okCI": 59,
+     "errs": 8,
+     "words": 301
+    },
+    "af_heart": {
+     "clips": 60,
+     "wer": 0.03180212014134275,
+     "cmdAcc": 0.8833333333333333,
+     "cmdAccIgnoringCase": 0.95,
+     "ok": 53,
+     "okCI": 57,
+     "errs": 9,
+     "words": 283
+    }
+   },
+   "mistakeCount": 29
+  },
+  {
+   "run": "whisper-small.en-app-wasm+prompt-names",
+   "key": "whisper-small.en-app-wasm+prompt-names",
+   "level": true,
+   "repo": "onnx-community/whisper-small.en",
+   "dtype": {
+    "encoder_model": "q8",
+    "decoder_model_merged": "q8"
+   },
+   "loadSecs": 3.373,
+   "cacheBytes": 251769085,
+   "onnxFiles": [
+    [
+     "onnx-community/whisper-small.en/onnx/decoder_model_merged_quantized.onnx",
+     156750076
+    ],
+    [
+     "onnx-community/whisper-small.en/onnx/encoder_model_quantized.onnx",
+     92326170
+    ]
+   ],
+   "conds": {
+    "clean": {
+     "clips": 243,
+     "wer": 0.02806122448979592,
+     "exact": 0.8847736625514403,
+     "secsPerClip": 1.7160715759465026,
+     "rtf": 0.5687471262343156,
+     "cmdAcc": 0.9176954732510288,
+     "cmdAccIgnoringCase": 0.9588477366255144,
+     "cmdAccNoClean": 0.757201646090535,
+     "cmdAccWithFixes": 0.9588477366255144,
+     "cmdN": 243,
+     "cmdOk": 223
+    },
+    "silence": {
+     "clips": 20,
+     "wer": null,
+     "exact": 0,
+     "secsPerClip": 1.6083101031499996,
+     "rtf": 0.5904310166703568
+    }
+   },
+   "mistakes": [
+    {
+     "ref": "standup tomorrow at nine fifteen",
+     "heard": "Stand up tomorrow at 9.15.",
+     "cleaned": "stand up tomorrow at 9:15.",
+     "got": "[{\"do\":\"add_event\",\"title\":\"Stand up\",\"date\":\"2026-12-18\",\"start\":\"09:15\",\"end\":null}]",
+     "want": "[{\"do\":\"add_event\",\"title\":\"Standup\",\"date\":\"2026-12-18\",\"start\":\"09:15\",\"end\":null}]",
+     "n": 3,
+     "conds": {
+      "clean": 3
+     }
+    },
+    {
+     "ref": "dinner with mom sunday at six thirty",
+     "heard": "Dinner with Mom Sunday at 6.30.",
+     "cleaned": "dinner with Mom Sunday at 6:30.",
+     "got": "[{\"do\":\"add_event\",\"title\":\"Dinner with Mom\",\"date\":\"2026-12-20\",\"start\":\"18:30\",\"end\":null}]",
+     "want": "[{\"do\":\"add_event\",\"title\":\"Dinner with mom\",\"date\":\"2026-12-20\",\"start\":\"18:30\",\"end\":null}]",
+     "n": 3,
+     "conds": {
+      "clean": 3
+     }
+    },
+    {
+     "ref": "what's on my calendar friday",
+     "heard": "What's on my calendar, Fred?",
+     "cleaned": "what's on my calendar, Fred?",
+     "got": "[{\"do\":\"ask\",\"about\":\"calendar\"}]",
+     "want": "[{\"do\":\"ask\",\"about\":\"calendar\",\"date\":\"2026-12-18\"}]",
+     "n": 2,
+     "conds": {
+      "clean": 2
+     }
+    },
+    {
+     "ref": "uncheck cardio",
+     "heard": "Uncheck Cardio.",
+     "cleaned": "uncheck Cardio.",
+     "got": "[{\"do\":\"check_task\",\"task\":\"Cardio\",\"done\":false}]",
+     "want": "[{\"do\":\"check_task\",\"task\":\"cardio\",\"done\":false}]",
+     "n": 2,
+     "conds": {
+      "clean": 2
+     }
+    },
+    {
+     "ref": "add return library books to errands",
+     "heard": "Add Return Library books to errands.",
+     "cleaned": "add Return Library books to errands.",
+     "got": "[{\"do\":\"add_task\",\"text\":\"Return Library books\",\"list\":\"Errands\"}]",
+     "want": "[{\"do\":\"add_task\",\"text\":\"return library books\",\"list\":\"Errands\"}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "add return library books to errands",
+     "heard": "Add Return Library Books to errands.",
+     "cleaned": "add Return Library Books to errands.",
+     "got": "[{\"do\":\"add_task\",\"text\":\"Return Library Books\",\"list\":\"Errands\"}]",
+     "want": "[{\"do\":\"add_task\",\"text\":\"return library books\",\"list\":\"Errands\"}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "piano lesson tomorrow from four to five",
+     "heard": "Piano Lessened Tomorrow from 4 to 5.",
+     "cleaned": "piano Lessened Tomorrow from 4 to 5.",
+     "got": "[{\"do\":\"add_event\",\"title\":\"Piano Lessened\",\"date\":\"2026-12-18\",\"start\":\"16:00\",\"end\":\"17:00\"}]",
+     "want": "[{\"do\":\"add_event\",\"title\":\"Piano lesson\",\"date\":\"2026-12-18\",\"start\":\"16:00\",\"end\":\"17:00\"}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "mark cardio as done",
+     "heard": "Marc Cardio is done.",
+     "cleaned": "mark Cardio as done.",
+     "got": "[{\"do\":\"check_task\",\"task\":\"Cardio\",\"done\":true}]",
+     "want": "[{\"do\":\"check_task\",\"task\":\"cardio\",\"done\":true}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "mark cardio as done",
+     "heard": "Mark Cardio has done.",
+     "cleaned": "mark Cardio as done.",
+     "got": "[{\"do\":\"check_task\",\"task\":\"Cardio\",\"done\":true}]",
+     "want": "[{\"do\":\"check_task\",\"task\":\"cardio\",\"done\":true}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "check off call Priya",
+     "heard": "Check off Call Priya.",
+     "cleaned": "check off Call Priya.",
+     "got": "[{\"do\":\"check_task\",\"task\":\"Call Priya\",\"done\":true}]",
+     "want": "[{\"do\":\"check_task\",\"task\":\"call Priya\",\"done\":true}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "check off call Priya",
+     "heard": "Check off cool Priya.",
+     "cleaned": "check off cool Priya.",
+     "got": "[{\"do\":\"check_task\",\"task\":\"cool Priya\",\"done\":true}]",
+     "want": "[{\"do\":\"check_task\",\"task\":\"call Priya\",\"done\":true}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "check off call Priya",
+     "heard": "Check off Cold Priya.",
+     "cleaned": "check off Cold Priya.",
+     "got": "[{\"do\":\"check_task\",\"task\":\"Cold Priya\",\"done\":true}]",
+     "want": "[{\"do\":\"check_task\",\"task\":\"call Priya\",\"done\":true}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "uncheck cardio",
+     "heard": "Uncheck Cardia.",
+     "cleaned": "uncheck Cardia.",
+     "got": "[{\"do\":\"check_task\",\"task\":\"Cardia\",\"done\":false}]",
+     "want": "[{\"do\":\"check_task\",\"task\":\"cardio\",\"done\":false}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "help",
+     "heard": "Help with",
+     "cleaned": "help with",
+     "got": "null",
+     "want": "[{\"do\":\"help\"}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    }
+   ],
+   "voices": "all",
+   "silence": {
+    "clips": 20,
+    "wroteWords": 20,
+    "examples": [
+     [
+      "sil00-tone",
+      "I'm going to go to the hospital."
+     ],
+     [
+      "sil01-bursts",
+      "I'm"
+     ],
+     [
+      "sil02-tone",
+      "I'm going to go to the hospital."
+     ],
+     [
+      "sil03-bursts",
+      "I'm going to go to the hospital."
+     ],
+     [
+      "sil04-tone",
+      "I'm going to go to the hospital."
+     ],
+     [
+      "sil05-bursts",
+      "Pfft!"
+     ],
+     [
+      "sil06-tone",
+      "I'm going to go to the hospital."
+     ],
+     [
+      "sil07-bursts",
+      "I'm going to do a little bit of a quick walk."
+     ]
+    ]
+   },
+   "prompt": "groceries, errands, deadlines, morning, productivity timer, study, work, Priya, Siobhan, Marcus, Darnell, Mateo.",
+   "promptTokens": 33,
+   "commands": {
+    "wer": 0.02806122448979592,
+    "cmdAcc": 0.9176954732510288,
+    "cmdAccIgnoringCase": 0.9588477366255144,
+    "cmdAccNoClean": 0.757201646090535,
+    "cmdAccWithFixes": 0.9588477366255144,
+    "secsPerClip": 1.7160715759465026,
+    "clips": 243
+   },
+   "byVoice": {
+    "am_michael": {
+     "clips": 61,
+     "wer": 0.041379310344827586,
+     "cmdAcc": 0.9016393442622951,
+     "cmdAccIgnoringCase": 0.9672131147540983,
+     "ok": 55,
+     "okCI": 59,
+     "errs": 12,
+     "words": 290
+    },
+    "bf_emma": {
+     "clips": 61,
+     "wer": 0.019867549668874173,
+     "cmdAcc": 0.9344262295081968,
+     "cmdAccIgnoringCase": 0.9508196721311475,
+     "ok": 57,
+     "okCI": 58,
+     "errs": 6,
+     "words": 302
+    },
+    "bm_george": {
+     "clips": 61,
+     "wer": 0.023255813953488372,
+     "cmdAcc": 0.9180327868852459,
+     "cmdAccIgnoringCase": 0.9672131147540983,
+     "ok": 56,
+     "okCI": 59,
+     "errs": 7,
+     "words": 301
+    },
+    "af_heart": {
+     "clips": 60,
+     "wer": 0.028268551236749116,
+     "cmdAcc": 0.9166666666666666,
+     "cmdAccIgnoringCase": 0.95,
+     "ok": 55,
+     "okCI": 57,
+     "errs": 8,
+     "words": 283
+    }
+   },
+   "mistakeCount": 20
+  },
+  {
+   "run": "whisper-small.en-app-wasm",
+   "key": "whisper-small.en-app-wasm",
+   "level": true,
+   "repo": "onnx-community/whisper-small.en",
+   "dtype": {
+    "encoder_model": "q8",
+    "decoder_model_merged": "q8"
+   },
+   "loadSecs": 6.37,
+   "cacheBytes": 251769085,
+   "onnxFiles": [
+    [
+     "onnx-community/whisper-small.en/onnx/decoder_model_merged_quantized.onnx",
+     156750076
+    ],
+    [
+     "onnx-community/whisper-small.en/onnx/encoder_model_quantized.onnx",
+     92326170
+    ]
+   ],
+   "conds": {
+    "clean": {
+     "clips": 243,
+     "wer": 0.03486394557823129,
+     "exact": 0.8683127572016461,
+     "secsPerClip": 1.7994199922674896,
+     "rtf": 0.5963707830346426,
+     "cmdAcc": 0.8930041152263375,
+     "cmdAccIgnoringCase": 0.9423868312757202,
+     "cmdAccNoClean": 0.7325102880658436,
+     "cmdAccWithFixes": 0.9423868312757202,
+     "cmdN": 243,
+     "cmdOk": 217
+    },
+    "silence": {
+     "clips": 20,
+     "wer": null,
+     "exact": 0,
+     "secsPerClip": 1.4012751638499998,
+     "rtf": 0.5144258672543529
+    }
+   },
+   "mistakes": [
+    {
+     "ref": "standup tomorrow at nine fifteen",
+     "heard": "Stand up tomorrow at 9.15.",
+     "cleaned": "stand up tomorrow at 9:15.",
+     "got": "[{\"do\":\"add_event\",\"title\":\"Stand up\",\"date\":\"2026-12-18\",\"start\":\"09:15\",\"end\":null}]",
+     "want": "[{\"do\":\"add_event\",\"title\":\"Standup\",\"date\":\"2026-12-18\",\"start\":\"09:15\",\"end\":null}]",
+     "n": 3,
+     "conds": {
+      "clean": 3
+     }
+    },
+    {
+     "ref": "dinner with mom sunday at six thirty",
+     "heard": "Dinner with Mom Sunday at 6.30.",
+     "cleaned": "dinner with Mom Sunday at 6:30.",
+     "got": "[{\"do\":\"add_event\",\"title\":\"Dinner with Mom\",\"date\":\"2026-12-20\",\"start\":\"18:30\",\"end\":null}]",
+     "want": "[{\"do\":\"add_event\",\"title\":\"Dinner with mom\",\"date\":\"2026-12-20\",\"start\":\"18:30\",\"end\":null}]",
+     "n": 3,
+     "conds": {
+      "clean": 3
+     }
+    },
+    {
+     "ref": "add submit the grant report to deadlines",
+     "heard": "Add Submit the Grant Report to deadlines.",
+     "cleaned": "add Submit the Grant Report to deadlines.",
+     "got": "[{\"do\":\"add_task\",\"text\":\"Submit the Grant Report\",\"list\":\"Deadlines\"}]",
+     "want": "[{\"do\":\"add_task\",\"text\":\"submit the grant report\",\"list\":\"Deadlines\"}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "add submit the grant report to deadlines",
+     "heard": "Add Submit the grant report to deadlines.",
+     "cleaned": "add Submit the grant report to deadlines.",
+     "got": "[{\"do\":\"add_task\",\"text\":\"Submit the grant report\",\"list\":\"Deadlines\"}]",
+     "want": "[{\"do\":\"add_task\",\"text\":\"submit the grant report\",\"list\":\"Deadlines\"}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "add buy a birthday card for Darnell",
+     "heard": "Add Buy a Birthday Card for Darnell.",
+     "cleaned": "add Buy a Birthday Card for Darnell.",
+     "got": "[{\"do\":\"add_task\",\"text\":\"Buy a Birthday Card for Darnell\"}]",
+     "want": "[{\"do\":\"add_task\",\"text\":\"buy a birthday card for Darnell\"}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "add buy a birthday card for Darnell",
+     "heard": "Add Buy a birthday card for Darnell.",
+     "cleaned": "add Buy a birthday card for Darnell.",
+     "got": "[{\"do\":\"add_task\",\"text\":\"Buy a birthday card for Darnell\"}]",
+     "want": "[{\"do\":\"add_task\",\"text\":\"buy a birthday card for Darnell\"}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "add buy a birthday card for Darnell",
+     "heard": "Add buy a birthday card for Donnell",
+     "cleaned": "add buy a birthday card for Donnell",
+     "got": "[{\"do\":\"add_task\",\"text\":\"buy a birthday card for Donnell\"}]",
+     "want": "[{\"do\":\"add_task\",\"text\":\"buy a birthday card for Darnell\"}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "remind me to text Marcus tomorrow",
+     "heard": "Remind me to text Markus tomorrow.",
+     "cleaned": "remind me to text Markus tomorrow.",
+     "got": "[{\"do\":\"add_task\",\"text\":\"text Markus\",\"date\":\"2026-12-18\"}]",
+     "want": "[{\"do\":\"add_task\",\"text\":\"text Marcus\",\"date\":\"2026-12-18\"}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "lunch with Darnell friday at noon",
+     "heard": "Lunch with Donnell Friday at noon.",
+     "cleaned": "lunch with Donnell Friday at noon.",
+     "got": "[{\"do\":\"add_event\",\"title\":\"Lunch with Donnell\",\"date\":\"2026-12-18\",\"start\":\"12:00\",\"end\":null}]",
+     "want": "[{\"do\":\"add_event\",\"title\":\"Lunch with Darnell\",\"date\":\"2026-12-18\",\"start\":\"12:00\",\"end\":null}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "call with Priya at four thirty",
+     "heard": "Call with PREA at 4.30.",
+     "cleaned": "call with PREA at 4:30.",
+     "got": "[{\"do\":\"add_event\",\"title\":\"Call with PREA\",\"date\":\"2026-12-17\",\"start\":\"16:30\",\"end\":null}]",
+     "want": "[{\"do\":\"add_event\",\"title\":\"Call with Priya\",\"date\":\"2026-12-17\",\"start\":\"16:30\",\"end\":null}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "doctor appointment wednesday at eleven",
+     "heard": "Doctor Appointment Wednesday at 11.",
+     "cleaned": "doctor Appointment Wednesday at 11.",
+     "got": "[{\"do\":\"add_event\",\"title\":\"Doctor Appointment\",\"date\":\"2026-12-23\",\"start\":\"11:00\",\"end\":null}]",
+     "want": "[{\"do\":\"add_event\",\"title\":\"Doctor appointment\",\"date\":\"2026-12-23\",\"start\":\"11:00\",\"end\":null}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "piano lesson tomorrow from four to five",
+     "heard": "Piano Lessened Tomorrow from 4 to 5",
+     "cleaned": "piano Lessened Tomorrow from 4 to 5",
+     "got": "[{\"do\":\"add_event\",\"title\":\"Piano Lessened\",\"date\":\"2026-12-18\",\"start\":\"16:00\",\"end\":\"17:00\"}]",
+     "want": "[{\"do\":\"add_event\",\"title\":\"Piano lesson\",\"date\":\"2026-12-18\",\"start\":\"16:00\",\"end\":\"17:00\"}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "what's on my calendar friday",
+     "heard": "What's on my calendar, Fred?",
+     "cleaned": "what's on my calendar, Fred?",
+     "got": "[{\"do\":\"ask\",\"about\":\"calendar\"}]",
+     "want": "[{\"do\":\"ask\",\"about\":\"calendar\",\"date\":\"2026-12-18\"}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "mark cardio as done",
+     "heard": "Marc Cardio is done.",
+     "cleaned": "mark Cardio as done.",
+     "got": "[{\"do\":\"check_task\",\"task\":\"Cardio\",\"done\":true}]",
+     "want": "[{\"do\":\"check_task\",\"task\":\"cardio\",\"done\":true}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "mark cardio as done",
+     "heard": "Mark Cardio has done.",
+     "cleaned": "mark Cardio as done.",
+     "got": "[{\"do\":\"check_task\",\"task\":\"Cardio\",\"done\":true}]",
+     "want": "[{\"do\":\"check_task\",\"task\":\"cardio\",\"done\":true}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "check off call Priya",
+     "heard": "Check off Callpria.",
+     "cleaned": "check off Callpria.",
+     "got": "[{\"do\":\"check_task\",\"task\":\"Callpria\",\"done\":true}]",
+     "want": "[{\"do\":\"check_task\",\"task\":\"call Priya\",\"done\":true}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "check off call Priya",
+     "heard": "Check off CoolPria",
+     "cleaned": "check off CoolPria",
+     "got": "[{\"do\":\"check_task\",\"task\":\"CoolPria\",\"done\":true}]",
+     "want": "[{\"do\":\"check_task\",\"task\":\"call Priya\",\"done\":true}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "check off call Priya",
+     "heard": "Check off Cold Prayer",
+     "cleaned": "check off Cold Prayer",
+     "got": "[{\"do\":\"check_task\",\"task\":\"Cold Prayer\",\"done\":true}]",
+     "want": "[{\"do\":\"check_task\",\"task\":\"call Priya\",\"done\":true}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "uncheck cardio",
+     "heard": "Uncheck Cardia.",
+     "cleaned": "uncheck Cardia.",
+     "got": "[{\"do\":\"check_task\",\"task\":\"Cardia\",\"done\":false}]",
+     "want": "[{\"do\":\"check_task\",\"task\":\"cardio\",\"done\":false}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "uncheck cardio",
+     "heard": "Uncheck Cardio.",
+     "cleaned": "uncheck Cardio.",
+     "got": "[{\"do\":\"check_task\",\"task\":\"Cardio\",\"done\":false}]",
+     "want": "[{\"do\":\"check_task\",\"task\":\"cardio\",\"done\":false}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "uncheck cardio",
+     "heard": "Uncheck Cardio",
+     "cleaned": "uncheck Cardio",
+     "got": "[{\"do\":\"check_task\",\"task\":\"Cardio\",\"done\":false}]",
+     "want": "[{\"do\":\"check_task\",\"task\":\"cardio\",\"done\":false}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    },
+    {
+     "ref": "help",
+     "heard": "Help with",
+     "cleaned": "help with",
+     "got": "null",
+     "want": "[{\"do\":\"help\"}]",
+     "n": 1,
+     "conds": {
+      "clean": 1
+     }
+    }
+   ],
+   "voices": "all",
+   "silence": {
+    "clips": 20,
+    "wroteWords": 20,
+    "examples": [
+     [
+      "sil00-tone",
+      "the"
+     ],
+     [
+      "sil01-bursts",
+      "you"
+     ],
+     [
+      "sil02-tone",
+      "So"
+     ],
+     [
+      "sil03-bursts",
+      "So"
+     ],
+     [
+      "sil04-tone",
+      "I'm going to do a little bit of a deep breath."
+     ],
+     [
+      "sil05-bursts",
+      "you"
+     ],
+     [
+      "sil06-tone",
+      "So"
+     ],
+     [
+      "sil07-bursts",
+      "So"
+     ]
+    ]
+   },
+   "commands": {
+    "wer": 0.03486394557823129,
+    "cmdAcc": 0.8930041152263375,
+    "cmdAccIgnoringCase": 0.9423868312757202,
+    "cmdAccNoClean": 0.7325102880658436,
+    "cmdAccWithFixes": 0.9423868312757202,
+    "secsPerClip": 1.7994199922674896,
+    "clips": 243
+   },
+   "byVoice": {
+    "am_michael": {
+     "clips": 61,
+     "wer": 0.041379310344827586,
+     "cmdAcc": 0.8688524590163934,
+     "cmdAccIgnoringCase": 0.9508196721311475,
+     "ok": 53,
+     "okCI": 58,
+     "errs": 12,
+     "words": 290
+    },
+    "bf_emma": {
+     "clips": 61,
+     "wer": 0.026490066225165563,
+     "cmdAcc": 0.9344262295081968,
+     "cmdAccIgnoringCase": 0.9508196721311475,
+     "ok": 57,
+     "okCI": 58,
+     "errs": 8,
+     "words": 302
+    },
+    "bm_george": {
+     "clips": 61,
+     "wer": 0.04318936877076412,
+     "cmdAcc": 0.8524590163934426,
+     "cmdAccIgnoringCase": 0.9180327868852459,
+     "ok": 52,
+     "okCI": 56,
+     "errs": 13,
+     "words": 301
+    },
+    "af_heart": {
+     "clips": 60,
+     "wer": 0.028268551236749116,
+     "cmdAcc": 0.9166666666666666,
+     "cmdAccIgnoringCase": 0.95,
+     "ok": 55,
+     "okCI": 57,
+     "errs": 8,
+     "words": 283
+    }
+   },
+   "mistakeCount": 26
+  }
+ ],
+ "heardRightParsedWrong": [
+  {
+   "heard": "Dinner with Mom Sunday at 6.30.",
+   "cleaned": "dinner with Mom Sunday at 6:30.",
+   "ref": "dinner with mom sunday at six thirty",
+   "typed": "dinner with mom sunday at 6:30",
+   "want": "[{\"do\":\"add_event\",\"title\":\"Dinner with mom\",\"date\":\"2026-12-20\",\"start\":\"18:30\",\"end\":null}]",
+   "got": "[{\"do\":\"add_event\",\"title\":\"Dinner with Mom\",\"date\":\"2026-12-20\",\"start\":\"18:30\",\"end\":null}]",
+   "runs": [
+    "whisper-small.en-app-wasm+prompt-names-title",
+    "whisper-small.en-app-wasm+prompt-names",
+    "whisper-small.en-app-wasm"
+   ]
+  },
+  {
+   "heard": "Uncheck Cardio.",
+   "cleaned": "uncheck Cardio.",
+   "ref": "uncheck cardio",
+   "typed": "uncheck cardio",
+   "want": "[{\"do\":\"check_task\",\"task\":\"cardio\",\"done\":false}]",
+   "got": "[{\"do\":\"check_task\",\"task\":\"Cardio\",\"done\":false}]",
+   "runs": [
+    "whisper-small.en-app-wasm+prompt-names-title",
+    "whisper-small.en-app-wasm+prompt-names",
+    "whisper-small.en-app-wasm"
+   ]
+  },
+  {
+   "heard": "Doctor Appointment Wednesday at 11.",
+   "cleaned": "doctor Appointment Wednesday at 11.",
+   "ref": "doctor appointment wednesday at eleven",
+   "typed": "doctor appointment wednesday at 11",
+   "want": "[{\"do\":\"add_event\",\"title\":\"Doctor appointment\",\"date\":\"2026-12-23\",\"start\":\"11:00\",\"end\":null}]",
+   "got": "[{\"do\":\"add_event\",\"title\":\"Doctor Appointment\",\"date\":\"2026-12-23\",\"start\":\"11:00\",\"end\":null}]",
+   "runs": [
+    "whisper-small.en-app-wasm+prompt-names-title",
+    "whisper-small.en-app-wasm"
+   ]
+  },
+  {
+   "heard": "Check off Call Priya.",
+   "cleaned": "check off Call Priya.",
+   "ref": "check off call Priya",
+   "typed": "check off call Priya",
+   "want": "[{\"do\":\"check_task\",\"task\":\"call Priya\",\"done\":true}]",
+   "got": "[{\"do\":\"check_task\",\"task\":\"Call Priya\",\"done\":true}]",
+   "runs": [
+    "whisper-small.en-app-wasm+prompt-names-title",
+    "whisper-small.en-app-wasm+prompt-names"
+   ]
+  },
+  {
+   "heard": "Add Return Library Books to Errands.",
+   "cleaned": "add Return Library Books to Errands.",
+   "ref": "add return library books to errands",
+   "typed": "add return library books to errands",
+   "want": "[{\"do\":\"add_task\",\"text\":\"return library books\",\"list\":\"Errands\"}]",
+   "got": "[{\"do\":\"add_task\",\"text\":\"Return Library Books\",\"list\":\"Errands\"}]",
+   "runs": [
+    "whisper-small.en-app-wasm+prompt-names-title"
+   ]
+  },
+  {
+   "heard": "Add Return library books to Errands.",
+   "cleaned": "add Return library books to Errands.",
+   "ref": "add return library books to errands",
+   "typed": "add return library books to errands",
+   "want": "[{\"do\":\"add_task\",\"text\":\"return library books\",\"list\":\"Errands\"}]",
+   "got": "[{\"do\":\"add_task\",\"text\":\"Return library books\",\"list\":\"Errands\"}]",
+   "runs": [
+    "whisper-small.en-app-wasm+prompt-names-title"
+   ]
+  },
+  {
+   "heard": "Add Submit the Grant Report to Deadlines.",
+   "cleaned": "add Submit the Grant Report to Deadlines.",
+   "ref": "add submit the grant report to deadlines",
+   "typed": "add submit the grant report to deadlines",
+   "want": "[{\"do\":\"add_task\",\"text\":\"submit the grant report\",\"list\":\"Deadlines\"}]",
+   "got": "[{\"do\":\"add_task\",\"text\":\"Submit the Grant Report\",\"list\":\"Deadlines\"}]",
+   "runs": [
+    "whisper-small.en-app-wasm+prompt-names-title"
+   ]
+  },
+  {
+   "heard": "Add Renew Passport to Deadlines.",
+   "cleaned": "add Renew Passport to Deadlines.",
+   "ref": "add renew passport to deadlines",
+   "typed": "add renew passport to deadlines",
+   "want": "[{\"do\":\"add_task\",\"text\":\"renew passport\",\"list\":\"Deadlines\"}]",
+   "got": "[{\"do\":\"add_task\",\"text\":\"Renew Passport\",\"list\":\"Deadlines\"}]",
+   "runs": [
+    "whisper-small.en-app-wasm+prompt-names-title"
+   ]
+  },
+  {
+   "heard": "Study Group Friday from 5 to 7.",
+   "cleaned": "study Group Friday from 5 to 7.",
+   "ref": "study group friday from five to seven",
+   "typed": "study group friday from 5 to 7",
+   "want": "[{\"do\":\"add_event\",\"title\":\"Study group\",\"date\":\"2026-12-18\",\"start\":\"17:00\",\"end\":\"19:00\"}]",
+   "got": "[{\"do\":\"add_event\",\"title\":\"Study Group\",\"date\":\"2026-12-18\",\"start\":\"17:00\",\"end\":\"19:00\"}]",
+   "runs": [
+    "whisper-small.en-app-wasm+prompt-names-title"
+   ]
+  },
+  {
+   "heard": "Add Return Library books to errands.",
+   "cleaned": "add Return Library books to errands.",
+   "ref": "add return library books to errands",
+   "typed": "add return library books to errands",
+   "want": "[{\"do\":\"add_task\",\"text\":\"return library books\",\"list\":\"Errands\"}]",
+   "got": "[{\"do\":\"add_task\",\"text\":\"Return Library books\",\"list\":\"Errands\"}]",
+   "runs": [
+    "whisper-small.en-app-wasm+prompt-names"
+   ]
+  },
+  {
+   "heard": "Add Return Library Books to errands.",
+   "cleaned": "add Return Library Books to errands.",
+   "ref": "add return library books to errands",
+   "typed": "add return library books to errands",
+   "want": "[{\"do\":\"add_task\",\"text\":\"return library books\",\"list\":\"Errands\"}]",
+   "got": "[{\"do\":\"add_task\",\"text\":\"Return Library Books\",\"list\":\"Errands\"}]",
+   "runs": [
+    "whisper-small.en-app-wasm+prompt-names"
+   ]
+  },
+  {
+   "heard": "Add Submit the Grant Report to deadlines.",
+   "cleaned": "add Submit the Grant Report to deadlines.",
+   "ref": "add submit the grant report to deadlines",
+   "typed": "add submit the grant report to deadlines",
+   "want": "[{\"do\":\"add_task\",\"text\":\"submit the grant report\",\"list\":\"Deadlines\"}]",
+   "got": "[{\"do\":\"add_task\",\"text\":\"Submit the Grant Report\",\"list\":\"Deadlines\"}]",
+   "runs": [
+    "whisper-small.en-app-wasm"
+   ]
+  },
+  {
+   "heard": "Add Submit the grant report to deadlines.",
+   "cleaned": "add Submit the grant report to deadlines.",
+   "ref": "add submit the grant report to deadlines",
+   "typed": "add submit the grant report to deadlines",
+   "want": "[{\"do\":\"add_task\",\"text\":\"submit the grant report\",\"list\":\"Deadlines\"}]",
+   "got": "[{\"do\":\"add_task\",\"text\":\"Submit the grant report\",\"list\":\"Deadlines\"}]",
+   "runs": [
+    "whisper-small.en-app-wasm"
+   ]
+  },
+  {
+   "heard": "Add Buy a Birthday Card for Darnell.",
+   "cleaned": "add Buy a Birthday Card for Darnell.",
+   "ref": "add buy a birthday card for Darnell",
+   "typed": "add buy a birthday card for Darnell",
+   "want": "[{\"do\":\"add_task\",\"text\":\"buy a birthday card for Darnell\"}]",
+   "got": "[{\"do\":\"add_task\",\"text\":\"Buy a Birthday Card for Darnell\"}]",
+   "runs": [
+    "whisper-small.en-app-wasm"
+   ]
+  },
+  {
+   "heard": "Add Buy a birthday card for Darnell.",
+   "cleaned": "add Buy a birthday card for Darnell.",
+   "ref": "add buy a birthday card for Darnell",
+   "typed": "add buy a birthday card for Darnell",
+   "want": "[{\"do\":\"add_task\",\"text\":\"buy a birthday card for Darnell\"}]",
+   "got": "[{\"do\":\"add_task\",\"text\":\"Buy a birthday card for Darnell\"}]",
+   "runs": [
+    "whisper-small.en-app-wasm"
+   ]
+  },
+  {
+   "heard": "Uncheck Cardio",
+   "cleaned": "uncheck Cardio",
+   "ref": "uncheck cardio",
+   "typed": "uncheck cardio",
+   "want": "[{\"do\":\"check_task\",\"task\":\"cardio\",\"done\":false}]",
+   "got": "[{\"do\":\"check_task\",\"task\":\"Cardio\",\"done\":false}]",
+   "runs": [
+    "whisper-small.en-app-wasm"
+   ]
+  }
+ ]
+}
