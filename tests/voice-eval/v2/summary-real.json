@@ -1,0 +1,207 @@
+{
+ "heardClean": "js/assistheard.js",
+ "ctx": {
+  "now": "Thu Dec 17 2026 15:40:00 GMT+0000 (Coordinated Universal Time)",
+  "lists": [
+   {
+    "title": "Groceries"
+   },
+   {
+    "title": "Errands"
+   },
+   {
+    "title": "Deadlines"
+   },
+   {
+    "title": "Morning",
+    "daily": true
+   }
+  ],
+  "timers": [
+   "Productivity Timer",
+   "Study",
+   "Work"
+  ]
+ },
+ "runs": [
+  {
+   "run": "lite-whisper-turbo-fast-e16-d4",
+   "key": "lite-whisper-turbo-fast-e16-d4",
+   "level": true,
+   "repo": "onnx-community/lite-whisper-large-v3-turbo-fast-ONNX",
+   "dtype": {
+    "encoder_model": "fp16",
+    "decoder_model_merged": "q4"
+   },
+   "loadSecs": 9.424,
+   "cacheBytes": 968835199,
+   "onnxFiles": [
+    [
+     "onnx-community/lite-whisper-large-v3-turbo-fast-ONNX/onnx/decoder_model_merged_q4.onnx",
+     334079385
+    ],
+    [
+     "onnx-community/lite-whisper-large-v3-turbo-fast-ONNX/onnx/encoder_model_fp16.onnx",
+     630536397
+    ]
+   ],
+   "conds": {
+    "real": {
+     "clips": 137,
+     "wer": 0.21881606765327696,
+     "exact": 0.40875912408759124,
+     "secsPerClip": 4.880573360306571,
+     "rtf": 1.5302754391037672
+    }
+   },
+   "mistakes": [],
+   "voices": "all",
+   "commands": {
+    "wer": 0.21881606765327696,
+    "cmdAcc": null,
+    "cmdAccIgnoringCase": null,
+    "cmdAccNoClean": null,
+    "cmdAccWithFixes": null,
+    "secsPerClip": 4.880573360306571,
+    "clips": 137
+   },
+   "byVoice": {},
+   "mistakeCount": 0
+  },
+  {
+   "run": "moonshine-base-wasm",
+   "key": "moonshine-base-wasm",
+   "level": true,
+   "repo": "onnx-community/moonshine-base-ONNX",
+   "dtype": {
+    "encoder_model": "fp32",
+    "decoder_model_merged": "q8"
+   },
+   "loadSecs": 0.892,
+   "cacheBytes": 127216337,
+   "onnxFiles": [
+    [
+     "onnx-community/moonshine-base-ONNX/onnx/decoder_model_merged_quantized.onnx",
+     42498870
+    ],
+    [
+     "onnx-community/moonshine-base-ONNX/onnx/encoder_model.onnx",
+     80818781
+    ]
+   ],
+   "conds": {
+    "real": {
+     "clips": 137,
+     "wer": 0.19027484143763213,
+     "exact": 0.4306569343065693,
+     "secsPerClip": 0.20921042694890513,
+     "rtf": 0.06559671463358811
+    }
+   },
+   "mistakes": [],
+   "voices": "all",
+   "commands": {
+    "wer": 0.19027484143763213,
+    "cmdAcc": null,
+    "cmdAccIgnoringCase": null,
+    "cmdAccNoClean": null,
+    "cmdAccWithFixes": null,
+    "secsPerClip": 0.20921042694890513,
+    "clips": 137
+   },
+   "byVoice": {},
+   "mistakeCount": 0
+  },
+  {
+   "run": "whisper-small.en-app-wasm+prompt-names",
+   "key": "whisper-small.en-app-wasm+prompt-names",
+   "level": true,
+   "repo": "onnx-community/whisper-small.en",
+   "dtype": {
+    "encoder_model": "q8",
+    "decoder_model_merged": "q8"
+   },
+   "loadSecs": 2.585,
+   "cacheBytes": 251769085,
+   "onnxFiles": [
+    [
+     "onnx-community/whisper-small.en/onnx/decoder_model_merged_quantized.onnx",
+     156750076
+    ],
+    [
+     "onnx-community/whisper-small.en/onnx/encoder_model_quantized.onnx",
+     92326170
+    ]
+   ],
+   "conds": {
+    "real": {
+     "clips": 137,
+     "wer": 0.13002114164904863,
+     "exact": 0.5766423357664233,
+     "secsPerClip": 1.494222131386862,
+     "rtf": 0.468504673410537
+    }
+   },
+   "mistakes": [],
+   "voices": "all",
+   "prompt": "Groceries, Errands, Deadlines, Morning, Productivity Timer, Study, Work, Priya, Siobhan, Marcus, Darnell, Mateo.",
+   "promptTokens": 38,
+   "commands": {
+    "wer": 0.13002114164904863,
+    "cmdAcc": null,
+    "cmdAccIgnoringCase": null,
+    "cmdAccNoClean": null,
+    "cmdAccWithFixes": null,
+    "secsPerClip": 1.494222131386862,
+    "clips": 137
+   },
+   "byVoice": {},
+   "mistakeCount": 0
+  },
+  {
+   "run": "whisper-small.en-app-wasm",
+   "key": "whisper-small.en-app-wasm",
+   "level": true,
+   "repo": "onnx-community/whisper-small.en",
+   "dtype": {
+    "encoder_model": "q8",
+    "decoder_model_merged": "q8"
+   },
+   "loadSecs": 2.431,
+   "cacheBytes": 251769085,
+   "onnxFiles": [
+    [
+     "onnx-community/whisper-small.en/onnx/decoder_model_merged_quantized.onnx",
+     156750076
+    ],
+    [
+     "onnx-community/whisper-small.en/onnx/encoder_model_quantized.onnx",
+     92326170
+    ]
+   ],
+   "conds": {
+    "real": {
+     "clips": 137,
+     "wer": 0.1416490486257928,
+     "exact": 0.5474452554744526,
+     "secsPerClip": 1.4043251955036498,
+     "rtf": 0.44031801113196306
+    }
+   },
+   "mistakes": [],
+   "voices": "all",
+   "commands": {
+    "wer": 0.1416490486257928,
+    "cmdAcc": null,
+    "cmdAccIgnoringCase": null,
+    "cmdAccNoClean": null,
+    "cmdAccWithFixes": null,
+    "secsPerClip": 1.4043251955036498,
+    "clips": 137
+   },
+   "byVoice": {},
+   "mistakeCount": 0
+  }
+ ],
+ "heardRightParsedWrong": []
+}
