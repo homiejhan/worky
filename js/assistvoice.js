@@ -242,33 +242,76 @@ export async function voiceResample(samples, rate) {
 }
 function rms(chunk) { let s = 0; for (let i = 0; i < chunk.length; i++) s += chunk[i] * chunk[i]; return Math.sqrt(s / Math.max(1, chunk.length)); }
 
+/* Decides, stretch by stretch, whether you're speaking: louder than the room by
+ * enough (3×), for long enough (0.12 s, nearly unbroken). The room is the quietest
+ * part heard so far (a low percentile of the levels), not the first moments: start
+ * talking the instant the microphone opens and your voice isn't taken for the room
+ * (it was, until this: then nothing counted as speech and the words were dropped).
+ * push(chunk) → { level, stop }; result(byHand) → { heard, from: the sample to keep
+ * from, a third of a second before you started }. Pure, for the tests. */
+export function voiceGate(rate) {
+  const levels = [];
+  let total = 0, loudRun = 0, quietFor = 0, heard = false, speechAt = 0, peak = 0;
+  const room = () => {
+    const xs = levels.filter(x => x > 1e-5);      // (a stream's first frames can be exact zeros)
+    if (xs.length < 3) return 0.004;
+    xs.sort((a, b) => a - b);
+    return Math.max(0.002, xs[Math.floor((xs.length - 1) * 0.15)]);
+  };
+  return {
+    push(chunk) {
+      const level = rms(chunk), secs = chunk.length / rate;
+      levels.push(level);
+      total += chunk.length;
+      if (level > peak) peak = level;
+      if (level > Math.max(0.01, room() * 3)) {
+        loudRun += secs; quietFor = 0;
+        if (!heard && loudRun > 0.12) { heard = true; speechAt = Math.max(0, total - Math.round((loudRun + 0.35) * rate)); }
+      } else {
+        loudRun = Math.max(0, loudRun - secs);         // a short dip between sounds doesn't start over
+        if (heard) quietFor += secs;
+      }
+      const elapsed = total / rate;
+      return { level, stop: (heard && quietFor > 1.3) || elapsed > 20 || (!heard && elapsed > 7) };
+    },
+    get heard() { return heard; },
+    /* Stopped by hand with plain sound in it, but none counted as speech: it goes to
+     * the model anyway (it writes nothing for a noise), rather than being dropped. */
+    result(byHand = false) {
+      const sound = byHand && peak > Math.max(0.02, room() * 4);
+      return { heard: heard || sound, from: heard ? speechAt : 0 };
+    },
+  };
+}
+
 /* Records until stop() (or a stretch of quiet after you've spoken, or 20 s), then
  * `done` gives the speech at 16 kHz: { audio: Float32Array, heard: speech was
- * heard }. cancel() throws it away. onLevel(0–1) follows the voice for the button. */
-export function recordFromMic({ onLevel, onSpeech } = {}) {
-  let stopNow = null, canceled = false;
-  const ctl = { stop() { if (stopNow) stopNow(); else ctl.stopped = true; }, cancel() { canceled = true; ctl.stop(); }, stopped: false };
+ * heard }. cancel() throws it away. onStart() once sound is really coming in (the
+ * button says "Listening" only then: words said before it would be lost);
+ * onLevel(0–1) follows the voice for the button. */
+export function recordFromMic({ onLevel, onSpeech, onStart } = {}) {
+  let stopNow = null, canceled = false, byHand = false;
+  const ctl = { stop() { byHand = true; if (stopNow) stopNow(); else ctl.stopped = true; }, cancel() { canceled = true; ctl.stop(); }, stopped: false };
   ctl.done = (async () => {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     const AC = window.AudioContext || window.webkitAudioContext;
-    const ctx = new AC();
+    const ctx = new AC();                            // (made at once, while the press still counts as one: Safari)
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+    catch (e) { try { await ctx.close(); } catch (x) {} throw e; }
     const chunks = [];
-    let total = 0, started = 0, quietFor = 0, noise = 0.004, heard = false, speechAt = -1;
-    const t0 = Date.now();
+    const gate = voiceGate(ctx.sampleRate);
+    let total = 0, live = false;
     const finish = new Promise(res => { stopNow = res; });
     if (ctl.stopped) stopNow();
     const take = chunk => {
       chunks.push(chunk);
       total += chunk.length;
-      const level = rms(chunk);
-      const secs = chunk.length / ctx.sampleRate;
-      if (Date.now() - t0 < 300) noise = Math.max(noise, level * 1.2);   // the room, before you start
-      const loud = level > Math.max(0.012, noise * 3);
-      if (loud) { started += secs; quietFor = 0; if (started > 0.12 && !heard) { heard = true; speechAt = Math.max(0, total - chunk.length - ctx.sampleRate * 0.35); if (onSpeech) onSpeech(); } }
-      else if (heard) quietFor += secs;
+      const wasHeard = gate.heard;
+      const { level, stop } = gate.push(chunk);
+      if (!live && (level > 1e-6 || total >= ctx.sampleRate * 0.25)) { live = true; if (onStart) onStart(); }
+      if (!wasHeard && gate.heard && onSpeech) onSpeech();
       if (onLevel) onLevel(Math.min(1, level / 0.12));
-      const elapsed = (Date.now() - t0) / 1000;
-      if ((heard && quietFor > 1.3) || elapsed > 20 || (!heard && elapsed > 7)) stopNow();
+      if (stop) stopNow();
     };
     const src = ctx.createMediaStreamSource(stream);
     const sink = ctx.createGain();
@@ -298,7 +341,7 @@ export function recordFromMic({ onLevel, onSpeech } = {}) {
     const all = new Float32Array(total);
     let o = 0;
     for (const c of chunks) { all.set(c, o); o += c.length; }
-    const from = heard ? speechAt : 0;               // from just before you started speaking
+    const { heard, from } = gate.result(byHand);     // from just before you started speaking
     const speech = await voiceResample(all.subarray(from), rate);
     const padded = new Float32Array(Math.max(RATE, speech.length + Math.round(RATE * 0.3)));   // a little quiet after the last word
     padded.set(speech);

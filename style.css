@@ -4118,6 +4118,7 @@ body.motion-live .assist-dots i:nth-child(3) { animation-delay: 0.3s; }
   background: var(--danger); border-color: var(--danger); color: #fff;
   box-shadow: 0 0 0 calc(2px + var(--level, 0) * 9px) rgba(var(--danger-rgb), 0.28);   /* (it follows your voice) */
 }
+.assist-mic.starting { border-color: var(--danger); color: var(--danger); }   /* opening: not red until it hears */
 .assist-mic.busy { opacity: 0.55; cursor: progress; }
 .assist-voice-line {
   padding: 7px 14px 0; text-align: center;
