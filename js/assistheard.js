@@ -144,12 +144,25 @@ function commandWords(text) {
   return s;
 }
 
+/* What Whisper writes for a cough, a knock or a breath when no words were said
+ * (tests/voice-eval: 20 of 20 no-speech clips got words like these, with or without
+ * a prompt; Moonshine writes nothing). Treated as nothing heard. */
+const NOT_WORDS = /^(?:you|so|oh|uh|um|hmm+|mm+|ah|shh+|sh|thank you|thanks|thanks for watching|thank you for watching|bye|bye bye|okay|ok|yeah|the|i|a|\.+)$/i;
+export function heardNothing(text) {
+  const s = String(text || '').toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!s || NOT_WORDS.test(s)) return true;
+  const words = s.split(' ');
+  if (words.every(w => NOT_WORDS.test(w))) return true;                                // "shh shh", "so you"
+  if (new Set(words).size <= 2 && /\b(\w+)(?: \1){2,}\b/.test(s)) return true;         // "la la la la"
+  return /^i'?m going to (?:do|get|go|have|take) (?:a little bit of|back to the)\b/.test(s);   // "I'm going to do a little bit of a deep breath."
+}
+
 /* A transcript made ready for the quick commands ('' when there's nothing in it). */
 export function heardClean(text) {
   let s = String(text || '')
     .replace(/\[[^\]]*\]|\((?:music|laughs?|laughter|applause|inaudible|silence|blank_audio|noise|coughs?)\)/gi, ' ')
     .replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ').trim();
-  if (!/[a-z0-9]/i.test(s)) return '';
+  if (!/[a-z0-9]/i.test(s) || heardNothing(s)) return '';
   s = commandWords(s);
   s = shapes(numberWords(s));
   s = s.replace(/\s+/g, ' ').replace(/\s+([,.!?])/g, '$1').trim();

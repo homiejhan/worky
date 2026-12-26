@@ -156,6 +156,11 @@ const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
   eq(H.heardClean('Wait a second'), 'wait a second', 'but not “a second”');
   eq(H.heardClean('Add one hundred and twenty push ups to morning'), 'add 120 push ups to morning', 'one hundred and twenty → 120');
   eq(H.heardClean('[BLANK_AUDIO]'), '', 'a model’s note about silence is nothing');
+  /* what Whisper writes for a cough or a knock (tests/voice-eval: 20 of 20 no-speech clips) */
+  ok(['you', 'So,', 'Shh, shh, shh.', 'Shh, Shh, Shh, Shh, Shh, Shh,', 'Thank you.', "I'm going to do a little bit of a deep breath."].every(t => H.heardClean(t) === ''),
+    'words Whisper makes up for a noise count as nothing heard (“you”, “So”, “Shh, shh”, “I’m going to do a little bit of a deep breath.”)');
+  ok(H.heardClean("I'm going to the gym at 6") !== '' && H.heardClean('stop stop stop the timer') !== '' && H.heardClean('undo') === 'undo',
+    'but real messages stay, short ones too');
   const tctx = { ...ctx, lists: [...ctx.lists, { title: 'Deadlines' }], timers: ['Productivity Timer', 'Study', 'Work'] };
   /* What speech models really wrote, in the eval (tests/voice-eval/results.json) */
   const realCases = [
@@ -216,7 +221,8 @@ const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
   const VOC = await import(pathToFileURL(path.join(ROOT, 'js', 'assistvocab.js')).href);
   eq(VOC.namesIn(['call Priya', 'Lunch with Darnell', 'text Marcus about Friday', 'call Priya back', 'Dinner with Mom', 'Meeting with Yusuf']).join(), 'Priya,Yusuf,Marcus,Darnell',
     'names come from tasks and events: the people in them, most used first (not days, Mom or the first word)');
-  eq(VOC.voicePrompt({ lists: ['Groceries', 'Errands'], timers: ['Study', 'groceries'], names: ['Priya'] }), 'Groceries, Errands, Study, Priya.', 'the prompt: each known word once, in one line');
+  eq(VOC.voicePrompt({ lists: ['Groceries', 'Errands'], timers: ['Study', 'groceries'], names: ['Priya'] }), 'groceries, errands, study, Priya.', 'the prompt: each known word once, in one line, lists and timers in lowercase (Whisper copies its style), names as written');
+  eq(VOC.voicePrompt({ lists: ['AA Meetings'], names: [] }), 'AA meetings.', 'an acronym keeps its capitals');
   eq(VOC.voicePrompt({}), '', 'and nothing when nothing is known');
   ok(VOC.voicePrompt({ names: Array.from({ length: 200 }, (_, i) => 'Name' + i) }).length <= 362, 'it stays short');
 
@@ -636,7 +642,7 @@ const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
     vw.voiceUnload();
     mic.click();
     await until(() => hint !== null);
-    ok(/Groceries/.test(hint) && /Priya/.test(hint) && /Darnell/.test(hint), 'the model is offered the words you use: list names and the people in your tasks');
+    ok(/groceries/.test(hint) && /Priya/.test(hint) && /Darnell/.test(hint), 'the model is offered the words you use: list names and the people in your tasks');
     await until(() => !vw.eval('assistBusy'));
 
     /* deciding when you speak (voiceGate), on made-up sound: a syllable train at a voice's level, room noise */
