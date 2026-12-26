@@ -157,10 +157,12 @@ const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
   eq(H.heardClean('Add one hundred and twenty push ups to morning'), 'add 120 push ups to morning', 'one hundred and twenty → 120');
   eq(H.heardClean('[BLANK_AUDIO]'), '', 'a model’s note about silence is nothing');
   /* what Whisper writes for a cough or a knock (tests/voice-eval: 20 of 20 no-speech clips) */
-  ok(['you', 'So,', 'Shh, shh, shh.', 'Shh, Shh, Shh, Shh, Shh, Shh,', 'Thank you.', "I'm going to do a little bit of a deep breath."].every(t => H.heardClean(t) === ''),
+  ok(['you', 'So,', 'Shh, shh, shh.', 'Shh, Shh, Shh, Shh, Shh, Shh,', 'Thank you.', "I'm going to do a little bit of a deep breath.", "I'm going to be doing a little bit of a math.",
+    "I'm going to go to the hospital.", 'Hi, I’m Marcus.', 'Pfft!', 'S-S-S-S-S-S', 'And now,'].every(t => H.heardClean(t) === ''),
     'words Whisper makes up for a noise count as nothing heard (“you”, “So”, “Shh, shh”, “I’m going to do a little bit of a deep breath.”)');
-  ok(H.heardClean("I'm going to the gym at 6") !== '' && H.heardClean('stop stop stop the timer') !== '' && H.heardClean('undo') === 'undo',
-    'but real messages stay, short ones too');
+  ok(H.heardClean("I'm going to the gym at 6") !== '' && H.heardClean('stop stop stop the timer') !== '' && H.heardClean('undo') === 'undo' && H.heardClean("Hey, I'm up") === "I'm up",
+    'but real messages stay, short ones too (“hey, I’m up” isn’t a greeting with a name)');
+  eq(H.heardClean('And now, add milk to groceries'), 'add milk to groceries', '“and now”, “sorry” and “oops” before a command go');
   const tctx = { ...ctx, lists: [...ctx.lists, { title: 'Deadlines' }], timers: ['Productivity Timer', 'Study', 'Work'] };
   /* What speech models really wrote, in the eval (tests/voice-eval/results.json) */
   const realCases = [

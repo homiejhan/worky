@@ -321,3 +321,23 @@ fewer wrong commands on sentences nobody tuned for.
 What is left on the dev half for Accurate with the prompt (26 of 450 clips) is almost all real mishearing:
 "Add Red Dune to Books" for "read Dune" (9), "Add or more printer ink" for "order more" (6), "Serial" for
 "cereal" (3), and single cases ("Neil Prep", "dish sauce", "some days" for "Sunday", "houseless").
+
+## The prompt's casing (from REPORT-case.md)
+
+The app sends the lowercase prompt: list and timer names in lowercase, people's names as written.
+Session C compared it with the Title Case prompt on fresh clean clips of both command sets:
+
+| Accurate | v1: names / strict / as the app | v2: names / as the app (dev, test, all) | list or timer names written with a capital |
+|---|---|---|---|
+| no prompt | 20 of 27 / 89.3% / 95.5% | 26 of 48 / 88.0, 82.0, 85.0% | v1 2, v2 6 |
+| **lowercase prompt** | **27 of 27 / 91.8% / 96.7%** | 41 of 48 / **92.7**, 88.0, **90.3%** | **v1 0, v2 3** |
+| Title Case prompt | 26 of 27 / 88.1% / 96.7% | 44 of 48 / 90.0, 89.3, 89.7% | v1 16, v2 21 |
+
+Lowercase keeps the prompt's gains and stops Whisper copying Title Case into task names ("Add Return
+Library Books"). Title Case was 2 clips ahead on the v2 test half, mostly on one name (Aoife).
+
+On no-speech clips the lowercase prompt brought new made-up lines ("I'm going to go to the hospital." in 13
+of 20, "Hi, I'm Marcus.", "Pfft!"). `heardNothing()` in `js/assistheard.js` now treats those, and the earlier
+ones, as nothing heard: 255 of the 260 no-speech transcripts across all runs. None of the 29,362 transcripts
+of real commands is dropped, except "And you?" (21 clips, a mishearing of "undo" that never did anything) and
+two lite-whisper transcripts that were "-".

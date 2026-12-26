@@ -115,7 +115,7 @@ const TIME_HEARD = new RegExp(String.raw`^(${TIMER_VERB}\s+.+?)\s+time(?:-o|-own
 function commandWords(text) {
   let s = text.trim();
   for (let k = 0; k < 3; k++) {
-    s = s.replace(/^(?:um+|uh+|er+|erm|hmm+|so|okay|ok|oh|hey|hi|well|alright|all right|right|also|actually|then|and then|by the way)[,.!]?\s+/i, '')
+    s = s.replace(/^(?:um+|uh+|er+|erm|hmm+|so|okay|ok|oh|hey|hi|well|alright|all right|right|also|actually|then|and then|and now|now|sorry|oops|by the way)[,.!]?\s+/i, '')
       .replace(/^(?:hey\s+|hay\s+|pay\s+|ok\s+|okay\s+)?focus[,.!]?\s+/i, '')                // ("Pay focus" is "hey Focus" misheard)
       .replace(/^and\s+(?=(?:add|put|remind|undo|uncheck|check off|tick off|mark|delete|remove|spent|paid|bought|what|what's|when|how|also|then|by the way)\b)/i, '');   // "and add …", not "add add …"
   }
@@ -156,14 +156,15 @@ function commandWords(text) {
 /* What Whisper writes for a cough, a knock or a breath when no words were said
  * (tests/voice-eval: 20 of 20 no-speech clips got words like these, with or without
  * a prompt; Moonshine writes nothing). Treated as nothing heard. */
-const NOT_WORDS = /^(?:you|so|oh|uh|um|hmm+|mm+|ah|shh+|sh|thank you|thanks|thanks for watching|thank you for watching|bye|bye bye|okay|ok|yeah|the|i|a|\.+)$/i;
+const NOT_WORDS = /^(?:you|so|oh|uh|um|hmm+|mm+|ah|shh+|sh|pfft|phew|psst|whoosh|swoosh|squeak|shoo|thank you|thanks|thanks for watching|thank you for watching|bye|bye bye|okay|ok|yeah|the|and|and now|i|i'?m|i'?m sorry|sorry|a|\.+)$/i;
 export function heardNothing(text) {
+  if (/^(?:[Hh]i|[Hh]ello|[Hh]ey)[,!]?\s+[Ii]['’]?m\s+[A-Z][a-z]+[.!]?$/.test(String(text || '').trim())) return true;   // "Hi, I'm Marcus." (a name from the prompt; "hey, I'm up" stays)
   const s = String(text || '').toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (!s || NOT_WORDS.test(s)) return true;
   const words = s.split(' ');
   if (words.every(w => NOT_WORDS.test(w))) return true;                                // "shh shh", "so you"
   if (new Set(words).size <= 2 && /\b(\w+)(?: \1){2,}\b/.test(s)) return true;         // "la la la la"
-  return /^i'?m going to (?:do|get|go|have|take) (?:a little bit of|back to the)\b/.test(s);   // "I'm going to do a little bit of a deep breath."
+  return /^i'?m going to (?:(?:be )?\w+ a little bit of|go back to the|go to the hospital$)/.test(s);   // "I'm going to (be doing) a little bit of a …", "I'm going to go to the hospital."
 }
 
 /* A transcript made ready for the quick commands ('' when there's nothing in it). */
