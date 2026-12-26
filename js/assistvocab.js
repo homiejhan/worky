@@ -30,14 +30,19 @@ export function namesIn(texts, max = 20) {
   return [...count.entries()].sort((a, b) => b[1].n - a[1].n || b[1].last - a[1].last).slice(0, max).map(([w]) => w);
 }
 
-/* The prompt: the known words in one line, "Groceries, Errands, Study, Priya.",
+/* The prompt: the known words in one line, "groceries, errands, study, Priya.",
  * each once, kept short (Whisper reads at most ~220 prompt tokens, and every one
- * costs a little time). '' when there's nothing to say. */
-export function voicePrompt({ lists = [], timers = [], names = [] } = {}, { maxChars = 360 } = {}) {
+ * costs a little time). '' when there's nothing to say. List and timer names go in
+ * lowercase, people's names as written: Whisper copies the prompt's style, and a
+ * Title Case prompt had it write "Add Return Library Books" (tests/voice-eval/v2).
+ * title: the Title Case prompt, for comparing. */
+export function voicePrompt({ lists = [], timers = [], names = [] } = {}, { maxChars = 360, title = false } = {}) {
+  const nameOf = new Map(names.map(n => [String(n || '').toLowerCase(), String(n || '')]));
+  const plain = w => (title ? w : w.split(' ').map(x => (/^[A-Z0-9]{2,}$/.test(x) ? x : nameOf.get(x.toLowerCase()) || x.toLowerCase())).join(' '));
   const seen = new Set();
   const words = [];
   let chars = 0;
-  for (const raw of [...lists, ...timers, ...names]) {
+  for (const raw of [...lists.map(plain), ...timers.map(plain), ...names]) {
     const w = String(raw || '').replace(/\s+/g, ' ').trim().slice(0, 40);
     const key = w.toLowerCase();
     if (!w || seen.has(key)) continue;

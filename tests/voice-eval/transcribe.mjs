@@ -5,7 +5,7 @@
  * so a later run's load time is from the disk cache.
  *   NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt \
  *     node transcribe.mjs <model key> <clips dir> <out dir> [--no-level] [--only=cond,cond] [--voices=v,v] [--prefetch]
- *       [--prompt=lists|names --vocab=<file>] [--manual] [--repo=<hf repo> --dtype=<json> --name=<key>]
+ *       [--prompt=lists|names --vocab=<file> [--prompt-title]] [--manual] [--repo=<hf repo> --dtype=<json> --name=<key>]
  * The clips dir holds manifest.json ([{ id, voice, cond, ref, file }]) and each
  * clip as raw little-endian Float32 at 16 kHz. Writes <out>/<key>[+prompt-…][-nolevel].json.
  *
@@ -14,6 +14,8 @@
  *   names, or a v2 commands file with "vocab"): "lists" = list and timer names, "names" =
  *   those plus people's names. Decodes the way the app does it: <|startofprev|> + prompt
  *   + the model's start tokens as decoder_input_ids, then only the new tokens are read.
+ *   List and timer names go in lowercase as the app sends them; --prompt-title sends
+ *   them in Title Case instead (the first prompt measured, kept for comparing).
  * --manual: that same path with no prompt (to check it matches the pipeline).
  * --repo/--dtype/--name: try a model that isn't in MODELS (lite-whisper, cohere_asr, …). */
 import fs from 'fs';
@@ -102,10 +104,10 @@ async function main() {
     const { voicePrompt } = await import(pathToFileURL(path.join(ROOT, 'js', 'assistvocab.js')).href);
     const v = JSON.parse(fs.readFileSync(flag('vocab'), 'utf8'));
     const vocab = v.vocab || v;
-    prompt = voicePrompt({ lists: vocab.lists, timers: vocab.timers, names: promptKind === 'names' ? vocab.names : [] });
+    prompt = voicePrompt({ lists: vocab.lists, timers: vocab.timers, names: promptKind === 'names' ? vocab.names : [] }, { title: flags.includes('--prompt-title') });
     if (!prompt) throw new Error('empty prompt from ' + flag('vocab'));
   }
-  const key = (flag('name') || key0) + (promptKind ? `+prompt-${promptKind}` : manual ? '+manual' : '');
+  const key = (flag('name') || key0) + (promptKind ? `+prompt-${promptKind}${flags.includes('--prompt-title') ? '-title' : ''}` : manual ? '+manual' : '');
   const level = !flags.includes('--no-level');
   const only = (flags.find(f => f.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean);
   const voices = (flags.find(f => f.startsWith('--voices=')) || '').slice(9).split(',').filter(Boolean);   // a subset for slow configs

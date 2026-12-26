@@ -142,6 +142,10 @@ const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
     ['Remind me too call mom tomorrow.', 'remind me to call mom tomorrow.', '[{"do":"add_task","text":"call mom","date":"2026-12-18"}]'],
     ['Doctor December twenty second at ten.', 'doctor December 22nd at 10.', '[{"do":"add_event","title":"Doctor","date":"2026-12-22","start":"10:00","end":null}]'],
     ['Spent a dollar on gum', 'spent $1 on gum', '[{"do":"spend","amount":1,"title":"gum"}]'],
+    ['Meeting with Yusuf tomorrow at half past two.', 'meeting with Yusuf tomorrow at 2:30.', '[{"do":"add_event","title":"Meeting with Yusuf","date":"2026-12-18","start":"14:30","end":null}]'],
+    ['Call the bank at quarter to five.', 'call the bank at 4:45.', '[{"do":"add_event","title":"Call the bank","date":"2026-12-17","start":"16:45","end":null}]'],
+    ['Call grandma tomorrow at ten in the morning.', 'call grandma tomorrow at 10 am.', '[{"do":"add_event","title":"Call grandma","date":"2026-12-18","start":"10:00","end":null}]'],
+    ['Gym at nine at night', 'gym at 9 pm', '[{"do":"add_event","title":"Gym","date":"2026-12-17","start":"21:00","end":null}]'],
   ];
   heardCases.forEach(([raw, clean, acts]) => {
     const got = H.heardClean(raw);
@@ -152,6 +156,11 @@ const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
   eq(H.heardClean('Wait a second'), 'wait a second', 'but not “a second”');
   eq(H.heardClean('Add one hundred and twenty push ups to morning'), 'add 120 push ups to morning', 'one hundred and twenty → 120');
   eq(H.heardClean('[BLANK_AUDIO]'), '', 'a model’s note about silence is nothing');
+  /* what Whisper writes for a cough or a knock (tests/voice-eval: 20 of 20 no-speech clips) */
+  ok(['you', 'So,', 'Shh, shh, shh.', 'Shh, Shh, Shh, Shh, Shh, Shh,', 'Thank you.', "I'm going to do a little bit of a deep breath."].every(t => H.heardClean(t) === ''),
+    'words Whisper makes up for a noise count as nothing heard (“you”, “So”, “Shh, shh”, “I’m going to do a little bit of a deep breath.”)');
+  ok(H.heardClean("I'm going to the gym at 6") !== '' && H.heardClean('stop stop stop the timer') !== '' && H.heardClean('undo') === 'undo',
+    'but real messages stay, short ones too');
   const tctx = { ...ctx, lists: [...ctx.lists, { title: 'Deadlines' }], timers: ['Productivity Timer', 'Study', 'Work'] };
   /* What speech models really wrote, in the eval (tests/voice-eval/results.json) */
   const realCases = [
@@ -212,7 +221,8 @@ const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
   const VOC = await import(pathToFileURL(path.join(ROOT, 'js', 'assistvocab.js')).href);
   eq(VOC.namesIn(['call Priya', 'Lunch with Darnell', 'text Marcus about Friday', 'call Priya back', 'Dinner with Mom', 'Meeting with Yusuf']).join(), 'Priya,Yusuf,Marcus,Darnell',
     'names come from tasks and events: the people in them, most used first (not days, Mom or the first word)');
-  eq(VOC.voicePrompt({ lists: ['Groceries', 'Errands'], timers: ['Study', 'groceries'], names: ['Priya'] }), 'Groceries, Errands, Study, Priya.', 'the prompt: each known word once, in one line');
+  eq(VOC.voicePrompt({ lists: ['Groceries', 'Errands'], timers: ['Study', 'groceries'], names: ['Priya'] }), 'groceries, errands, study, Priya.', 'the prompt: each known word once, in one line, lists and timers in lowercase (Whisper copies its style), names as written');
+  eq(VOC.voicePrompt({ lists: ['AA Meetings'], names: [] }), 'AA meetings.', 'an acronym keeps its capitals');
   eq(VOC.voicePrompt({}), '', 'and nothing when nothing is known');
   ok(VOC.voicePrompt({ names: Array.from({ length: 200 }, (_, i) => 'Name' + i) }).length <= 362, 'it stays short');
 
@@ -561,7 +571,9 @@ const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
 
     heard = 'add eggs to groceries';
     let finish, stopped = false, canceled = false;
-    const live = () => {
+    let soundIn = null;
+    const live = (opts = {}) => {
+      soundIn = () => opts.onStart && opts.onStart();
       const c = { stop() { stopped = true; finish({ audio: new Float32Array(24000), heard: true }); }, cancel() { canceled = true; finish({ audio: new Float32Array(0), heard: false, canceled: true }); } };
       c.done = new Promise(r => { finish = r; });
       return c;
@@ -569,6 +581,8 @@ const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
     vw.voiceRecorder = live;
     mic.click();
     await sleep(20);
+    ok(!mic.classList.contains('listening') && mic.classList.contains('starting') && /Starting the microphone/.test(line()), 'until sound comes in: “Starting the microphone…”, not red (words said now would be lost)');
+    soundIn();
     ok(mic.classList.contains('listening') && mic.getAttribute('aria-pressed') === 'true', 'listening: the microphone turns red');
     ok(/Listening/.test(line()), 'and the line says it’s listening');
     mic.click();
@@ -628,8 +642,36 @@ const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
     vw.voiceUnload();
     mic.click();
     await until(() => hint !== null);
-    ok(/Groceries/.test(hint) && /Priya/.test(hint) && /Darnell/.test(hint), 'the model is offered the words you use: list names and the people in your tasks');
+    ok(/groceries/.test(hint) && /Priya/.test(hint) && /Darnell/.test(hint), 'the model is offered the words you use: list names and the people in your tasks');
     await until(() => !vw.eval('assistBusy'));
+
+    /* deciding when you speak (voiceGate), on made-up sound: a syllable train at a voice's level, room noise */
+    let seed = 7;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32 - 0.5; };
+    const speech = (secs, lvl) => Float32Array.from({ length: Math.round(secs * 48000) }, (_, i) => {
+      const t = i / 48000, on = (t % 1) < 0.85 && (t % 0.25) < 0.18;
+      return on ? lvl * 1.6 * Math.sin(Math.PI * (t % 0.25) / 0.18) * Math.sin(2 * Math.PI * 150 * t) : 0;
+    });
+    const room = (secs, lvl) => Float32Array.from({ length: Math.round(secs * 48000) }, () => rnd() * lvl * 3.46);
+    const cat = (...xs) => { const o = new Float32Array(xs.reduce((a, x) => a + x.length, 0)); let p = 0; xs.forEach(x => { o.set(x, p); p += x.length; }); return o; };
+    const run = (audio, byHand = false) => {
+      const g = vw.voiceGate(48000);
+      let t = 0, stopAt = null;
+      for (let o = 0; o < audio.length && stopAt === null; o += 2048) { const c = audio.subarray(o, o + 2048); t += c.length / 48000; if (g.push(c).stop) stopAt = t; }
+      return { ...g.result(byHand), stopAt };
+    };
+    let gr = run(cat(speech(1.6, 0.1), room(3, 0.003)));
+    ok(gr.heard && gr.from === 0 && gr.stopAt > 2.5 && gr.stopAt < 3.5, 'talking the instant the microphone opens is heard (it used to be taken for the room, and dropped), and it stops after you do');
+    gr = run(cat(room(0.6, 0.003), speech(1.6, 0.1), room(3, 0.003)));
+    ok(gr.heard && gr.from / 48000 > 0.1 && gr.from / 48000 < 0.6, 'after a pause too, kept from a third of a second before the first word');
+    gr = run(cat(speech(1.6, 0.025), room(3, 0.002)));
+    ok(gr.heard, 'a soft voice, at once');
+    gr = run(cat(room(0.5, 0.02), speech(1.6, 0.12), room(3, 0.02)));
+    ok(gr.heard && gr.stopAt < 4, 'a noisy room: the voice above it is heard, and it still stops');
+    gr = run(room(8, 0.003));
+    ok(!gr.heard && Math.abs(gr.stopAt - 7) < 0.1, 'no words: not heard, and it gives up after 7 seconds');
+    ok(run(cat(room(0.5, 0.003), room(0.08, 0.15), room(1, 0.003)), true).heard && !run(room(2, 0.003), true).heard,
+      'stopped by hand with a sound in it, it goes to the model (which writes nothing for a noise); with nothing, it doesn’t');
 
     const r = await vw.voiceResample(new Float32Array(48000).fill(0.5), 48000);
     ok(r.length === 16000 && Math.abs(r[8000] - 0.5) < 1e-6, 'a 48 kHz recording comes down to 16 kHz (the way without Web Audio)');
