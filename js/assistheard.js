@@ -36,12 +36,14 @@ export function numberWords(text) {
   const out = [];
   for (let i = 0; i < parts.length; i++) {
     const w = word(i);
-    const isStart = SMALL[w] !== undefined || TENS[w] !== undefined || (ORDINAL[w] !== undefined && dateSpot(i));
+    const isStart = SMALL[w] !== undefined || TENS[w] !== undefined || (ORDINAL[w] !== undefined && dateSpot(i)) || (w === 'a' && word(i + 2) === 'hundred');
     if (!isStart || /\s/.test(parts[i])) { out.push(parts[i]); continue; }
     let value = 0, j = i, last = i, ord = false;
     while (j < parts.length) {
       const x = word(j);
-      if (SMALL[x] !== undefined && (value === 0 || (value >= 20 && value % 10 === 0 && value % 100 !== 0) || (value >= 100 && value % 100 === 0))) {
+      if (x === 'a' && j === i && word(j + 2) === 'hundred') {
+        value = 1; last = j;                        // "a hundred …"
+      } else if (SMALL[x] !== undefined && (value === 0 || (value >= 20 && value % 10 === 0 && value % 100 !== 0) || (value >= 100 && value % 100 === 0))) {
         value += SMALL[x]; last = j;
       } else if (TENS[x] !== undefined && (value === 0 || (value >= 100 && value % 100 === 0))) {
         value += TENS[x]; last = j;
@@ -88,7 +90,7 @@ function shapes(text) {
     .replace(/\b(\d{1,2})\s*o['’]?\s?clock\b/gi, '$1')
     .replace(/\b([ap])\.?\s?m\.?(?=\s|$|[,.?!])/gi, (m, x) => `${x.toLowerCase()}m`)
     .replace(/\b(1[0-2]|[1-9])\s+(?:oh|o|zero)\s+([1-9])\b/gi, '$1:0$2')                 // "3 oh 5" → 3:05
-    .replace(/\bhalf\s+past\s+(1[0-2]|[1-9])\b/gi, '$1:30')                               // "half past 2" → 2:30
+    .replace(/\bhalf[\s-]+past\s+(1[0-2]|[1-9])\b/gi, '$1:30')                            // "half past 2", "half-past 2" → 2:30
     .replace(/\b(?:a\s+)?quarter\s+past\s+(1[0-2]|[1-9])\b/gi, '$1:15')                   // "quarter past 3" → 3:15
     .replace(/\b(?:a\s+)?quarter\s+(?:to|till|of)\s+(1[0-2]|[1-9])\b/gi, (m, h) => `${Number(h) === 1 ? 12 : Number(h) - 1}:45`)   // "quarter to 5" → 4:45
     .replace(/\b(1[0-2]|[1-9])(:[0-5]\d)?\s+(?:o['’]?\s?clock\s+)?in\s+the\s+morning\b/gi, '$1$2 am')                          // "10 in the morning" → 10 am
@@ -97,8 +99,10 @@ function shapes(text) {
     .replace(/\b(at|from|until|till|to|by|and)\s+(1[0-2]|[1-9])\s+([1-5]\d)\b/gi, '$1 $2:$3');   // "at 9 15" → at 9:15
   /* Whisper writes "at 3.30", smaller models "at 330": a time when a time word or am/pm
    * is next to it, and never money ("$3.30", "3.30 dollars", "spent about 3.50") */
-  if (MONEY_TALK.test(s)) return s;
-  return s
+  if (MONEY_TALK.test(s)) {                         // "spent 6 50 on coffee" → $6.50
+    return s.replace(/^((?:i\s+)?(?:just\s+)?(?:spent|paid|bought|cost|costs|log|logged|charged)\s+(?:about\s+|around\s+)?|.*?\bfor\s+)(\d{1,3})\s+(\d{2})\b(?!\s*(?:dollars?|bucks|cents?|minutes?|mins?|hours?|%|percent))/i, (m, pre, d, c) => `${pre}$${d}.${c}`);
+  }
+  return s.replace(/\b((?:1[0-2]|[1-9])[.:]?[0-5]\d)s\b/g, '$1')                   // "at 445s", "4.45s": a stray plural s
     .replace(DOT_TIME, '$1 $2:$3')
     .replace(/(^|[^$\d.])\b0?(1[0-2]|[1-9])\.([0-5]\d)(?=\s*(?:am|pm)\b)/gi, '$1$2:$3')
     .replace(RUN_TIME, '$1 $2:$3')
@@ -112,7 +116,7 @@ function commandWords(text) {
   let s = text.trim();
   for (let k = 0; k < 3; k++) {
     s = s.replace(/^(?:um+|uh+|er+|erm|hmm+|so|okay|ok|oh|hey|hi|well|alright|all right|right|also|actually|then|and then|by the way)[,.!]?\s+/i, '')
-      .replace(/^(?:hey\s+|ok\s+|okay\s+)?focus[,.!]?\s+/i, '')
+      .replace(/^(?:hey\s+|hay\s+|pay\s+|ok\s+|okay\s+)?focus[,.!]?\s+/i, '')                // ("Pay focus" is "hey Focus" misheard)
       .replace(/^and\s+(?=(?:add|put|remind|undo|uncheck|check off|tick off|mark|delete|remove|spent|paid|bought|what|what's|when|how|also|then|by the way)\b)/i, '');   // "and add …", not "add add …"
   }
   s = s.replace(/[\s,]+(?:please|thanks|thank you)[.!]?$/i, '')
@@ -120,19 +124,24 @@ function commandWords(text) {
     .replace(/\b(?:to\s?day|today)\s+by\s+day\b/gi, 'to day by day')                    // "add cardio today by day"
     .replace(/\bpick-?up\b(?=\s+(?!trucks?\b|lines?\b)[a-z])/gi, m => (m[0] === 'P' ? 'Pick up' : 'pick up'))
     .replace(/\bdr\.?\s+(?=(?:appointment|appt|visit|check-?up)\b)/gi, 'doctor ')
+    .replace(/\b([A-Z][a-z]+)-([A-Z][a-z]+)\b/g, '$1 $2')                                // "Parent-Teacher Conference"
+    .replace(/,\s+(?=(?:on\s+|at\s+|this\s+|next\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|tomorrow|tonight)\b)/gi, ' ')   // "…Conference, Wednesday at 5"
+    .replace(/\b(today|tomorrow|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\s+and\s+(?=(?:1[0-2]|[1-9])(?::[0-5]\d)?(?:\s*[ap]\.?m\.?|\s+in\s+the\b|\s+o'?clock|[.!]?$))/gi, '$1 at ')   // "tomorrow and 10 in the morning"
     .replace(/\bchoose\s?-?day(?=\s+(?:at|from|morning|afternoon|evening|night|noon|\d|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b|[.!?]?$)/gi, 'Tuesday');   // "dentist choose day three to four"
+  s = s.replace(/^((?:add|put)\s+[^,]+?),\s+(?![^,]*\band\b)([^,]+?\s+(?:to|on|onto|in|into)\s+\S)/i, '$1 $2');   // "Add expense, report to office": a pause, not a list
   if (/^(at|ad|ads|adds|and|odd|had|at a)\s+(?![\d$])\S/i.test(s) && /\s(to|on|in|into|onto)\s/i.test(s)) s = s.replace(/^(at a|at|ads|adds|ad|and|odd|had)\s+/i, 'add ');
   s = s.replace(/^and\s+(?=(?:start|resume|pause|stop|reset|check|tick|schedule|book|open|show)\b)/i, '');   // "and start the study timer" (with "to …" after it, it was "add": "and book flights to deadlines")
-  s = s.replace(/^and\s+(?=buy\s|by\s+(?:a|an|some|more|new)\s)/i, 'add ')                       // (not "and by the way")
+  s = s.replace(/^for\s+(?=.+?\s(?:on|in|to|onto|into)\s+(?:my|the)\s+\S+(?:\s+\S+)?\s+list[.!]?$)/i, 'put ')    // "For coffee beans on my shopping list": "put", misheard
+    .replace(/^and\s+(?=buy\s|by\s+(?:a|an|some|more|new)\s)/i, 'add ')                       // (not "and by the way")
     .replace(/^((?:add|put)\s+|(?:remind me|i need|need|i have|have|i gotta)\s+to\s+)by\s+(?!the\s+(?:way|end|time)\b)(?=(?:a|an|the|some|more|new|me|tickets?|gifts?|presents?|groceries|food|milk|eggs|bread)\b)/i, '$1buy ')
     .replace(/^(add|put)\s+(?!.*\s(?:to|on|onto|in|into)\s+(?:the\s+|my\s+)?day by day[.!]?$)(.+?)\s+day by day([.!]?)$/i, '$1 $2 to day by day$3')
     .replace(/^(check|chick|tick|cross)\s+of\b/i, (m, w) => `${w.toLowerCase() === 'chick' ? 'check' : w} off`)
-    .replace(/^(?:on|un|an)\s?check\b/i, 'uncheck')
+    .replace(/^(?:on|un|an)\s?(?:check|tack|tech|tek|chuck)\b/i, 'uncheck')
     .replace(/^(?:paws|pours|pores|poor'?s)\b/i, 'pause')
     .replace(/^re\s+set\b/i, 'reset')
     .replace(/^s(?:c?h)edd?u(?:a|e)?le?\b/i, 'schedule')
     .replace(/^remind me too\b/i, 'remind me to')
-    .replace(/^(pause|stop)\s+(?:old|all)[\s-]+(timers?)\b/i, '$1 all $2')                 // "pause old-timers", "stop all-timers"
+    .replace(/^(pause|stop)\s+(?:(?:old|all)[\s-]+(?:timers?|timings?)|alzheimer'?s)(?=[\s.!]|$)/i, '$1 all timers')   // "pause old-timers", "stop all timings", "stop Alzheimer's"
     .replace(/^(add|put)\s*,\s*(?=[a-z])/i, '$1 ')                                       // "Add, submit the grant report to deadlines"
     .replace(/^(?:mark|marc|marks|marked)\s+(.+?)\s+(?:is|was|as|has)\s+(done|complete|completed|finished|not done|undone)([.!]?)$/i, 'mark $1 as $2$3')
     .replace(/^jim(?=\s+(?:today|tonight|tomorrow|this|next|on|at|from|every|monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues?|wed|thu|thurs?|fri|sat|sun|\d+(?::\d\d)?(?:\s*[ap]\.?m\.?)?)\b)/i, 'gym')   // the gym, before a day or time

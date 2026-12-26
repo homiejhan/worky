@@ -200,6 +200,21 @@ const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
     ['Pay rent at 3.30', 'pay rent at 3:30', '[{"do":"add_event","title":"Pay rent","date":"2026-12-17","start":"15:30","end":null}]', 'but “pay rent at 3.30” is a time'],
     ['Remind me to choose day for the party', 'remind me to choose day for the party', '[{"do":"add_task","text":"choose day for the party"}]', '“choose day” stays when it isn’t a day'],
     ['Jim Montgomery tomorrow at 3', 'jim Montgomery tomorrow at 3', '[{"do":"add_event","title":"Jim Montgomery","date":"2026-12-18","start":"15:00","end":null}]', 'and Jim with a surname is Jim'],
+    /* from the v2 dev half (tests/voice-eval/v2) */
+    ["Meeting with Yusuf tomorrow at half-past two.","meeting with Yusuf tomorrow at 2:30.","[{\"do\":\"add_event\",\"title\":\"Meeting with Yusuf\",\"date\":\"2026-12-18\",\"start\":\"14:30\",\"end\":null}]","“half-past two”"],
+    ["Parent-Teacher Conference, Wednesday at 5.","parent Teacher Conference Wednesday at 5.","[{\"do\":\"add_event\",\"title\":\"Parent Teacher Conference\",\"date\":\"2026-12-23\",\"start\":\"17:00\",\"end\":null}]","a hyphen and a comma before the day"],
+    ["Add expense, report to errands.","add expense report to errands.","[{\"do\":\"add_task\",\"text\":\"expense report\",\"list\":\"Errands\"}]","one comma in an add is a pause, not a list"],
+    ["Add eggs, milk, and bread to groceries","add eggs, milk, and bread to groceries","[{\"do\":\"add_task\",\"text\":\"eggs\",\"list\":\"Groceries\"},{\"do\":\"add_task\",\"text\":\"milk\",\"list\":\"Groceries\"},{\"do\":\"add_task\",\"text\":\"bread\",\"list\":\"Groceries\"}]","but a list with “and” stays a list"],
+    ["Pay Focus, add cereal to groceries.","add cereal to groceries.","[{\"do\":\"add_task\",\"text\":\"cereal\",\"list\":\"Groceries\"}]","“Pay Focus” is “hey Focus”"],
+    ["Call with Rohan at 445s.","call with Rohan at 4:45.","[{\"do\":\"add_event\",\"title\":\"Call with Rohan\",\"date\":\"2026-12-17\",\"start\":\"16:45\",\"end\":null}]","a stray s on a time"],
+    ["Stop Alzheimer's.","stop all timers.","[{\"do\":\"timer\",\"timer\":\"all\",\"op\":\"pause\"}]","“Stop Alzheimer’s” is stop all timers"],
+    ["Stop all timings.","stop all timers.","[{\"do\":\"timer\",\"timer\":\"all\",\"op\":\"pause\"}]","and “all timings”"],
+    ["Untek journal.","uncheck journal.","[{\"do\":\"check_task\",\"task\":\"journal\",\"done\":false}]","“Untek”, “Untack”: uncheck"],
+    ["I finish the dishes","I finish the dishes","[{\"do\":\"check_task\",\"task\":\"dishes\",\"done\":true}]","“I finish …”"],
+    ["Call grandma tomorrow and 10 in the morning.","call grandma tomorrow at 10 am.","[{\"do\":\"add_event\",\"title\":\"Call grandma\",\"date\":\"2026-12-18\",\"start\":\"10:00\",\"end\":null}]","“tomorrow and 10”: at"],
+    ["Spent six fifty on coffee.","spent $6.50 on coffee.","[{\"do\":\"spend\",\"amount\":6.5,\"title\":\"coffee\"}]","“six fifty”, spent, is $6.50"],
+    ["Spent a hundred and twenty dollars on groceries","spent $120 on groceries","[{\"do\":\"spend\",\"amount\":120,\"title\":\"groceries\"}]","“a hundred and twenty”"],
+    ["For coffee beans on my groceries list.","put coffee beans on my groceries list.","[{\"do\":\"add_task\",\"text\":\"coffee beans\",\"list\":\"Groceries\"}]","“For … on my list” is “put”"],
   ];
   realCases.forEach(([raw, clean, acts, why]) => {
     const got = H.heardClean(raw);
@@ -238,13 +253,19 @@ const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
     ['results.json', 'whisper-small.en-app-wasm', 'Accurate (Whisper small, processor), held-out run', 95],
     ['results.json', 'whisper-small.en-app-webgpu', 'Accurate (Whisper small, graphics chip), held-out run', 95],
     ['results.json', 'moonshine-base-wasm', 'Fast (Moonshine base, processor), held-out run', 89.5],
+    /* v2: 100 newer commands, new names and voices, a reverberant room (900 clips each) */
+    ['v2/results.json', 'whisper-small.en-app-wasm+prompt-names', 'v2: Accurate with the vocabulary prompt', 89.5],
+    ['v2/results.json', 'whisper-small.en-app-wasm', 'v2: Accurate without it', 84.5],
+    ['v2/results.json', 'moonshine-base-wasm', 'v2: Fast', 80],
   ];
   const evalRuns = {};
   for (const [file, model, label, floor] of runs) {
     const p = path.join(ROOT, 'tests', 'voice-eval', file);
     if (!fs.existsSync(p)) { ok(false, `tests/voice-eval/${file} is there`); continue; }
     const R = evalRuns[file] = evalRuns[file] || JSON.parse(fs.readFileSync(p, 'utf8'));
-    const known = [...new Set(R.clips.filter(c => c.typed).flatMap(c => eacts(c.typed) || []).filter(a => a.task).map(a => a.task))];
+    const rctx = R.ctx ? (() => { const [y, mo, d, h, mi] = R.ctx.now.match(/\d+/g).map(Number); return { ...R.ctx, now: new Date(y, mo - 1, d, h, mi) }; })() : ectx;   // (v2 has its own lists)
+    const racts = x => (P.quickParse(x, rctx) || {}).actions || null;
+    const known = [...new Set(R.clips.filter(c => c.typed).flatMap(c => racts(c.typed) || []).filter(a => a.task).map(a => a.task))];
     /* as the app takes it: letter case aside, and a task found by its name the way assistdo.js finds one */
     const asApp = a => JSON.stringify(a && a.map(x => (x.task ? { ...x, task: (P.bestMatch(x.task, known, n => n) || { item: x.task }).item } : x))).toLowerCase();
     const textOf = r => (Array.isArray(r) ? r[0] : r && r.text) || '';     // [transcript, cleaned, right, secs] or { text }
@@ -252,10 +273,10 @@ const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
     for (const c of R.clips) {
       if (!c.typed || !c.models[model]) continue;
       n++;
-      if (asApp(eacts(H.heardClean(textOf(c.models[model])))) === asApp(eacts(c.typed))) right++;
+      if (asApp(racts(H.heardClean(textOf(c.models[model])))) === asApp(racts(c.typed))) right++;
     }
     const pct = n ? 100 * right / n : 0;
-    ok(n === 729 && pct >= floor, `${label}: ${pct.toFixed(1)}% of ${n} spoken commands do what was said (at least ${floor}%)`);
+    ok(n === (file.startsWith('v2/') ? 900 : 729) && pct >= floor, `${label}: ${pct.toFixed(1)}% of ${n} spoken commands do what was said (at least ${floor}%)`);
   }
 
   console.log('\n── 3. The panel ──');

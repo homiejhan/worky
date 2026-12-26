@@ -22,10 +22,10 @@ export const VOICE_MODELS = {
     options: secs => ({ max_new_tokens: Math.max(16, Math.ceil(secs * 8) + 8) }),
   },
   accurate: {   /* 0.6 GB on the graphics chip; on the processor, 8-bit, 0.25 GB */
-    id: 'onnx-community/whisper-small.en', label: 'Accurate', size: 'up to 0.6 GB', note: 'Gets the most words right. Best on a computer.',
+    id: 'onnx-community/whisper-small.en', label: 'Accurate', size: 'up to 0.6 GB', note: 'Gets the most words right, and your names. Best on a computer.',
     dtype: { webgpu: { encoder_model: 'fp32', decoder_model_merged: 'q4' }, wasm: { encoder_model: 'q8', decoder_model_merged: 'q8' } },
     options: secs => ({ max_new_tokens: Math.min(96, Math.max(24, Math.ceil(secs * 6) + 12)) }),   // (and no runaway on a long pause)
-    prompt: false,   // the vocabulary prompt (assistvocab.js): off until tests/voice-eval/v2 says it helps
+    prompt: true,    // told the names you use (assistvocab.js): names heard right 60% → 90% on new commands, commands right 79% → 86% (tests/voice-eval/v2)
   },
 };
 const VOICE_PREFS_KEY = 'focus-assistant-voice';
