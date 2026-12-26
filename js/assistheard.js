@@ -88,6 +88,11 @@ function shapes(text) {
     .replace(/\b(\d{1,2})\s*o['’]?\s?clock\b/gi, '$1')
     .replace(/\b([ap])\.?\s?m\.?(?=\s|$|[,.?!])/gi, (m, x) => `${x.toLowerCase()}m`)
     .replace(/\b(1[0-2]|[1-9])\s+(?:oh|o|zero)\s+([1-9])\b/gi, '$1:0$2')                 // "3 oh 5" → 3:05
+    .replace(/\bhalf\s+past\s+(1[0-2]|[1-9])\b/gi, '$1:30')                               // "half past 2" → 2:30
+    .replace(/\b(?:a\s+)?quarter\s+past\s+(1[0-2]|[1-9])\b/gi, '$1:15')                   // "quarter past 3" → 3:15
+    .replace(/\b(?:a\s+)?quarter\s+(?:to|till|of)\s+(1[0-2]|[1-9])\b/gi, (m, h) => `${Number(h) === 1 ? 12 : Number(h) - 1}:45`)   // "quarter to 5" → 4:45
+    .replace(/\b(1[0-2]|[1-9])(:[0-5]\d)?\s+(?:o['’]?\s?clock\s+)?in\s+the\s+morning\b/gi, '$1$2 am')                          // "10 in the morning" → 10 am
+    .replace(/\b(1[0-2]|[1-9])(:[0-5]\d)?\s+(?:o['’]?\s?clock\s+)?(?:in\s+the\s+(?:afternoon|evening)|at\s+night)\b/gi, (m, h, mm) => `${h}${mm || ''} ${Number(h) === 12 && /night/i.test(m) ? 'am' : 'pm'}`)   // "8 in the evening" → 8 pm
     .replace(/\b(1[0-2]|[1-9])\s+([1-5]\d)(?=\s*(?:am|pm)\b)/gi, '$1:$2')                 // "3 30 pm" → 3:30 pm
     .replace(/\b(at|from|until|till|to|by|and)\s+(1[0-2]|[1-9])\s+([1-5]\d)\b/gi, '$1 $2:$3');   // "at 9 15" → at 9:15
   /* Whisper writes "at 3.30", smaller models "at 330": a time when a time word or am/pm

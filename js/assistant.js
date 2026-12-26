@@ -26,7 +26,7 @@ let assistMsgId = 1;
 let assistBusy = false;
 let assistReturnFocus = null;
 let voiceRec = null;         // the recording under way ({ stop, cancel, done })
-let voicePhase = '';         // '' · loading (the first download) · listening · writing
+let voicePhase = '';         // '' · loading (the first download) · starting (the microphone opening) · listening · writing
 
 const EXAMPLES = ['add milk and eggs to groceries', 'remind me to call mom tomorrow', 'dentist tuesday 3 to 4',
   'spent $12 on lunch', "what's left today?", 'done laundry'];
@@ -253,9 +253,10 @@ function paintMic() {
   if (!b) return;
   b.hidden = !voiceSupported();
   b.classList.toggle('listening', voicePhase === 'listening');
+  b.classList.toggle('starting', voicePhase === 'starting');
   b.classList.toggle('busy', voicePhase === 'writing' || voicePhase === 'loading');
-  b.setAttribute('aria-pressed', String(voicePhase === 'listening'));
-  const label = voicePhase === 'listening' ? 'Done talking' : 'Talk to the assistant';
+  b.setAttribute('aria-pressed', String(voicePhase === 'listening' || voicePhase === 'starting'));
+  const label = voicePhase === 'listening' ? 'Done talking' : voicePhase === 'starting' ? 'Stop' : 'Talk to the assistant';
   b.title = label;
   b.setAttribute('aria-label', label);
 }
@@ -290,9 +291,12 @@ export async function assistMicTap() {
     return;
   }
   if (voiceState !== 'ready') voiceEnsure().catch(() => {});   // from this device, while you talk
-  voicePhase = 'listening'; paintMic();
-  voiceLine('Listening… it stops when you do (or press the microphone).');
-  const rec = voiceRecord({ onLevel: l => $('assistMicBtn')?.style.setProperty('--level', String(Math.round(l * 100) / 100)) });
+  voicePhase = 'starting'; paintMic();                // red, and "Listening", only once sound is coming in
+  voiceLine('Starting the microphone…');
+  const rec = voiceRecord({
+    onStart: () => { if (voicePhase !== 'starting') return; voicePhase = 'listening'; paintMic(); voiceLine('Listening… it stops when you do (or press the microphone).'); },
+    onLevel: l => $('assistMicBtn')?.style.setProperty('--level', String(Math.round(l * 100) / 100)),
+  });
   voiceRec = rec;
   let got;
   try { got = await rec.done; }
