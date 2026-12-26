@@ -450,7 +450,7 @@ function quickParseOne(message, ctx) {
     return one({ do: 'check_task', task: cleanText(m[1]), done: false });
   }
   if ((m = bare.match(/^(?:check off|check|tick off|tick|cross off|cross out|complete|finish|mark)\s+(.+?)(?:\s+(?:as\s+)?(?:done|complete|completed|finished|off))?$/i))
-      || (m = bare.match(/^(?:i\s+)?(?:did|finished|completed|done with|am done with|'m done with)\s+(.+)$/i))
+      || (m = bare.match(/^(?:i\s+)?(?:did|finished|finish|completed|done with|am done with|'m done with)\s+(.+)$/i))
       || (m = bare.match(/^done\s*[:,-]?\s+(.+)$/i))
       || (m = bare.match(/^(.+?)\s+(?:is\s+|are\s+)?(?:done|finished|complete|completed)$/i))) {
     const task = cleanText(m[1]).replace(/^(the|my)\s+/i, '');
