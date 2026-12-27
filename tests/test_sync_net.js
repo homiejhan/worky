@@ -6,6 +6,7 @@
  * every device must end up with the cloud's copy.
  * Run: npm test -- sync_net (or node --experimental-vm-modules tests/test_sync_net.js) */
 const { world, sleep, until, doneOf, done } = require('./sync-world');
+const { loadApp } = require('./load-app');
 
 let pass = 0, fail = 0;
 function ok(cond, msg) { if (cond) { pass++; console.log('  ✓', msg); } else { fail++; console.log('  ✗', msg); } }
@@ -237,8 +238,16 @@ function ok(cond, msg) { if (cond) { pass++; console.log('  ✓', msg); } else {
 
   console.log('\n── 9. The calendar\'s weekly blocks: a new day filled on two devices ──');
   {
-    /* a device's clock a day on (its localStorage 'test-day-offset'), from before Focus starts */
-    const SHIFT = `(() => { const off = Number(localStorage.getItem('test-day-offset')) || 0; if (!off) return;
+    /* The day that comes into the week at midnight is a week on from the day the devices start on, and one of its
+     * weekly blocks that isn't a divider is moved there. A fresh Focus has those on some days of the week only (the
+     * starter's Study block and Plan the week), so whatever day the test runs on, the devices start on the next day
+     * that has one: START on from today, a day at most with the starter's. */
+    const fresh = await loadApp({ storage: { 'focus-tour-done': '1' } });
+    const blockDays = fresh.w.eval(`calTemplates.filter(t => t.type !== 'divider').flatMap(t => t.repeatDays)`);
+    fresh.w.close();
+    const START = [0, 1, 2, 3, 4, 5, 6].map(n => n * 864e5).find(off => blockDays.includes(new Date(Date.now() + off).getDay()));
+    /* a device's clock moved on (by its localStorage 'test-day-offset', else START), from before Focus starts */
+    const SHIFT = `(() => { const off = Number(localStorage.getItem('test-day-offset') ?? ${START}) || 0; if (!off) return;
       const R = Date; class D extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + off); } static now() { return R.now() + off; } }
       window.Date = D; })();\n`;
     const W = world({ transform: (src, file) => (file === 'js/main.js' ? SHIFT + src : src) });
@@ -249,7 +258,7 @@ function ok(cond, msg) { if (cond) { pass++; console.log('  ✓', msg); } else {
     O.w.eval(`calEvents[calDateKey(calToday())].push({ id: nextCalEventId(), title: 'Placed tonight', start: '21:00', end: '22:00', color: '#EC3636', type: 'event' }); calSave(); saveToLocal();`);
     await sleep(1500); await W.net.idle();
     /* midnight: the overlay goes on into the next day; a new day comes into the week, and it fills it */
-    O.w.localStorage.setItem('test-day-offset', String(864e5));
+    O.w.localStorage.setItem('test-day-offset', String(START + 864e5));
     O.w.eval(`(() => { const R = Date; class D extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + 864e5); } static now() { return R.now() + 864e5; } } window.Date = D; })(); calRefresh();`);
     const day = O.w.eval('calDateKey(calDisplayDays()[6])');
     const want = blocks(stOf(O), day);
@@ -259,7 +268,7 @@ function ok(cond, msg) { if (cond) { pass++; console.log('  ✓', msg); } else {
     await sleep(1500); await W.net.idle();
     ok(want && blocks(W.cloud(), day) === want, `the overlay fills the new day (${day}) with its weekly blocks (${want}); an event is placed there and ${movedBlock} moved to 6am`);
     /* morning: the phone opens with what it saved last night, shows the week (and so fills that day too) before the cloud's copy is in */
-    const saved = { 'test-day-offset': String(864e5) };
+    const saved = { 'test-day-offset': String(START + 864e5) };
     for (let i = 0; i < P.w.localStorage.length; i++) { const k = P.w.localStorage.key(i); if (k !== 'test-day-offset') saved[k] = P.w.localStorage.getItem(k); }
     const P2 = await W.boot('phone', saved, { idb: P.idb });
     ok(blocks(stOf(P2), day) === want, '(the phone has filled it too, on its own)');
